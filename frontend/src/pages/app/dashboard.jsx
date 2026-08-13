@@ -3,14 +3,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import useMarketingTheme from '@/components/site/useMarketingTheme';
 import AppSidebar from '@/components/app/AppSidebar';
 import { appRoute } from '@/components/app/appRoutes';
 import { LoadingState, EmptyState, ErrorState } from '@/components/app/AppStates';
 import Card from '@/components/app/ui/Card';
-import Badge from '@/components/app/ui/Badge';
+import Badge, { hueForLabel } from '@/components/app/ui/Badge';
 import Button from '@/components/app/ui/Button';
 import PageHeader from '@/components/app/ui/PageHeader';
+import MatchScoreRing from '@/components/app/ui/MatchScoreRing';
 import {
   getMyMatches,
   getMyApplications,
@@ -281,41 +281,50 @@ export default function AppDashboard() {
   ];
   const stepsDone = steps.filter((s) => s.done).length;
 
-  const { theme, toggle: toggleTheme } = useMarketingTheme();
-
-  /* ---- design tokens (Jobocate App.dc.html) ---- */
-  /* Every value resolves through --jb-a-* so the stage follows the product
-     theme. Light mode restores the exact hexes this object used to hold, so
-     the existing design is unchanged; dark mode is the new variant. */
+  /* ---- design tokens (light system — see the design-unification spec's
+     Revision note) ---- */
+  /* Every value resolves through --jb-a-*, a single non-conditional palette
+     — there's no theme toggle on this surface anymore. `accent` is the brand
+     blue (CTAs, identity chrome); `success` is the semantic green (done
+     states, high-match scores) — they used to be the same green and are
+     genuinely different colors now, hence the separate names. */
   const T = {
     stage: 'var(--jb-a-stage)', card: 'var(--jb-a-card)',
     line: 'var(--jb-a-line)', line2: 'var(--jb-a-line-strong)',
     ink: 'var(--jb-a-ink)', ink2: 'var(--jb-a-ink-2)', muted: 'var(--jb-a-ink-muted)',
     dark: 'var(--jb-a-invert)', darkPanel: 'var(--jb-a-invert-panel)',
     darkLine: 'var(--jb-a-line)', darkText: 'var(--jb-a-invert-ink)', darkMuted: 'var(--jb-a-invert-muted)',
-    green: 'var(--jb-a-accent)', greenInk: 'var(--jb-a-accent-ink)', green2: 'var(--jb-a-accent-2)',
+    accent: 'var(--jb-a-accent)', accentInk: 'var(--jb-a-accent-ink)',
+    success: 'var(--jb-a-accent-2)', successInk: 'var(--jb-a-accent-2-ink)',
+    warn: 'var(--jb-a-status-warn)',
     tint: 'var(--jb-a-tint)', tintLine: 'var(--jb-a-tint-line)',
     blue: 'var(--jb-a-blue)', blueTint: 'var(--jb-a-blue-tint)',
     blueInk: 'var(--jb-a-blue-ink)', blueLine: 'var(--jb-a-blue-line)',
-    serif: 'var(--jb-font-display)', mono: 'var(--jb-font-mono)',
+    glowAccent: 'var(--jb-a-glow-accent)', glowWarm: 'var(--jb-a-glow-warm)',
+    display: 'var(--jb-font-display)', mono: 'var(--jb-font-mono)',
   };
 
   // Honest data only — real values when present, empty states otherwise. Never
   // fabricate sample rows/counts (this dashboard used to; that's a trust bug).
   const hasMatches = Array.isArray(matches) && matches.length > 0;
-  const recJobs = (matches || []).slice(0, 3).map((m) => ({
-    initial: (m.logo || (m.company || '?').slice(0, 2)).toString().toUpperCase(),
-    role: m.role, company: m.company,
-    meta: [m.location, m.salary].filter((x) => x && x !== '—').join('  ·  '),
-    fit: m.match || '—',
-    skills: m.skills && m.skills.length ? m.skills : [],
-  }));
+  const recJobs = (matches || []).slice(0, 3).map((m) => {
+    const parsedFit = parseInt(m.match, 10);
+    return {
+      initial: (m.logo || (m.company || '?').slice(0, 2)).toString().toUpperCase(),
+      role: m.role, company: m.company,
+      meta: [m.location, m.salary].filter((x) => x && x !== '—').join('  ·  '),
+      fitScore: Number.isFinite(parsedFit) ? parsedFit : null,
+      skills: m.skills && m.skills.length ? m.skills : [],
+    };
+  });
 
   const hasActivity = Array.isArray(activity) && activity.length > 0;
-  const overnight = (activity || []).map((a) => ({ glyph: '✓', accent: T.green, line: `Applied to ${a.role} at ${a.company}` }));
+  const overnight = (activity || []).map((a) => ({ glyph: '✓', accent: T.success, line: `Applied to ${a.role} at ${a.company}` }));
 
+  // Applied (neutral) -> In review (informational blue) -> Interviewing (amber,
+  // "getting close") -> Offers (success green, the best outcome).
   const funnelRows = pipeline.map((p, i) => ({
-    label: p.stage, count: p.count || '0', width: p.pct || '0%', color: [T.ink, T.blue, T.green, T.green2][i] || T.green,
+    label: p.stage, count: p.count || '0', width: p.pct || '0%', color: [T.ink, T.blue, T.warn, T.success][i] || T.success,
   }));
 
   // Weekly outcomes from real stats/pipeline; '—'/0 when not available.
@@ -377,41 +386,20 @@ export default function AppDashboard() {
               <span aria-hidden>⌕</span><span style={{ flex: 1 }}>Search jobs, companies, tasks</span>
               <span style={{ fontFamily: T.mono, fontSize: 11, border: `1px solid ${T.line2}`, borderRadius: 5, padding: '1px 5px' }}>⌘K</span>
             </div>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              style={{
-                width: 36, height: 36, flexShrink: 0,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                background: 'var(--jb-a-control)', border: `1px solid ${T.line}`,
-                borderRadius: 10, cursor: 'pointer', color: T.muted, fontFamily: 'inherit',
-              }}
-            >
-              {theme === 'dark' ? (
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="4.2" />
-                  <path d="M12 2.4v2.2M12 19.4v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.4 12h2.2M19.4 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6" />
-                </svg>
-              ) : (
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M20.4 13.6A8.4 8.4 0 1 1 10.4 3.6a6.6 6.6 0 0 0 10 10Z" />
-                </svg>
-              )}
-            </button>
             <div style={{ position: 'relative', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--jb-a-control)', border: `1px solid ${T.line}`, borderRadius: 10, fontSize: 14, color: 'var(--jb-a-ink-2)' }}>
-              ◔<span style={{ position: 'absolute', top: -5, right: -5, minWidth: 18, height: 18, padding: '0 4px', borderRadius: 999, background: T.green, color: T.greenInk, fontFamily: T.mono, fontSize: 11, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid var(--jb-a-header)' }}>3</span>
+              ◔<span style={{ position: 'absolute', top: -5, right: -5, minWidth: 18, height: 18, padding: '0 4px', borderRadius: 999, background: T.accent, color: T.accentInk, fontFamily: T.mono, fontSize: 11, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid var(--jb-a-header)' }}>3</span>
             </div>
             <Link href="/app/settings" title="Account" style={{ display: 'flex', alignItems: 'center', gap: 9, height: 36, padding: '3px 11px 3px 3px', background: 'var(--jb-a-control)', border: `1px solid ${T.line}`, borderRadius: 999 }}>
-              <span aria-hidden style={{ width: 28, height: 28, borderRadius: '50%', background: T.green, color: T.greenInk, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12 }}>{initials(userName) || '··'}</span>
+              <span aria-hidden style={{ width: 28, height: 28, borderRadius: '50%', background: T.accent, color: T.accentInk, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12 }}>{initials(userName) || '··'}</span>
               <span style={{ fontSize: 13.5, fontWeight: 600 }}>{firstName || 'You'}</span>
             </Link>
           </header>
 
           {/* ░░ STAGE ░░ */}
-          <div id="jpstage" style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: T.stage }}>
-            <div style={{ width: '100%', padding: '28px 32px 56px', display: 'flex', flexDirection: 'column', gap: 26 }}>
+          <div id="jpstage" style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: T.stage, position: 'relative' }}>
+            <div aria-hidden style={{ position: 'absolute', top: -120, right: -80, width: 420, height: 420, borderRadius: '50%', background: `radial-gradient(circle, ${T.glowAccent} 0%, transparent 70%)`, pointerEvents: 'none' }} />
+            <div aria-hidden style={{ position: 'absolute', top: 180, left: -100, width: 320, height: 320, borderRadius: '50%', background: `radial-gradient(circle, ${T.glowWarm} 0%, transparent 70%)`, pointerEvents: 'none' }} />
+            <div style={{ position: 'relative', width: '100%', padding: '28px 32px 56px', display: 'flex', flexDirection: 'column', gap: 26 }}>
 
               <>
                   {error && (
@@ -424,7 +412,7 @@ export default function AppDashboard() {
                   <div className="jp-hero" style={{ display: 'grid', gridTemplateColumns: '1.15fr 1fr', gap: 22 }}>
                     <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 10, padding: '26px 28px', background: T.card, border: `1px solid ${T.line}`, borderRadius: 16 }}>
                       <span style={{ fontFamily: T.mono, fontSize: 11, letterSpacing: '0.12em', textTransform: 'uppercase', color: T.muted }}>{today}</span>
-                      <h1 style={{ margin: 0, fontFamily: T.serif, fontSize: 42, lineHeight: 1.08, fontWeight: 400 }}>{greeting}</h1>
+                      <h1 style={{ margin: 0, fontFamily: T.display, fontSize: 42, lineHeight: 1.08, fontWeight: 700, letterSpacing: '-0.02em' }}>{greeting}</h1>
                       <span style={{ fontSize: 16, lineHeight: 1.6, color: T.ink2, maxWidth: '52ch' }}>{heroSub}</span>
                     </div>
 
@@ -455,13 +443,13 @@ export default function AppDashboard() {
                         {steps.map((s, i) => (
                           <Card key={s.key} accentLeft={s.done ? 'var(--jb-a-accent)' : 'var(--jb-a-line-strong)'} style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '20px 22px', borderColor: s.done ? 'var(--jb-a-tint-line)' : 'var(--jb-a-line-strong)' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <span aria-hidden style={{ width: 22, height: 22, flexShrink: 0, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, background: s.done ? T.green : 'var(--jb-a-control)', color: s.done ? T.greenInk : T.muted, border: `1px solid ${s.done ? T.green : T.line2}` }}>{s.done ? '✓' : i + 1}</span>
+                              <span aria-hidden style={{ width: 22, height: 22, flexShrink: 0, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, background: s.done ? T.success : 'var(--jb-a-control)', color: s.done ? T.successInk : T.muted, border: `1px solid ${s.done ? T.success : T.line2}` }}>{s.done ? '✓' : i + 1}</span>
                               <span style={{ fontSize: 16, fontWeight: 700 }}>{s.label}</span>
                             </div>
                             <div style={{ fontSize: 14, color: T.ink2 }}>{s.hint}</div>
                             <div style={{ flex: 1 }} />
                             {s.done ? (
-                              <span style={{ fontFamily: T.mono, fontSize: 11, letterSpacing: '0.08em', textTransform: 'uppercase', color: T.green2 }}>Done</span>
+                              <span style={{ fontFamily: T.mono, fontSize: 11, letterSpacing: '0.08em', textTransform: 'uppercase', color: T.success }}>Done</span>
                             ) : (
                               <Button href={s.href} style={{ alignSelf: 'flex-start', height: 38, padding: '0 16px', fontSize: 14 }}>Start</Button>
                             )}
@@ -486,7 +474,7 @@ export default function AppDashboard() {
                     <div style={{ flex: 1.25, minWidth: 150, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 3, padding: '24px 26px', background: T.tint }}>
                       <span style={{ fontSize: 14 }}>Response rate</span>
                       <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                        <span style={{ fontFamily: T.mono, fontSize: 26, fontWeight: 600, color: T.green2 }}>{responseRate}</span>
+                        <span style={{ fontFamily: T.mono, fontSize: 26, fontWeight: 600, color: T.success }}>{responseRate}</span>
                       </span>
                     </div>
                   </div>
@@ -503,9 +491,9 @@ export default function AppDashboard() {
                         </Card>
                       )}
                       {recJobs.map((j, i) => (
-                        <div key={i} style={{ background: T.card, border: `1px solid ${T.line}`, borderRadius: 16, overflow: 'hidden' }}>
+                        <div key={i} style={{ background: T.card, border: `1px solid ${T.line}`, borderRadius: 16, overflow: 'hidden', boxShadow: 'var(--jb-a-shadow-card)' }}>
                           <div style={{ display: 'flex', gap: 16, padding: '20px 22px' }}>
-                            <span aria-hidden style={{ width: 46, height: 46, flexShrink: 0, borderRadius: 12, background: 'var(--jb-a-tint)', color: T.green2, border: `1px solid var(--jb-a-tint-line)`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 16 }}>{j.initial}</span>
+                            <Badge variant="avatar" hue={hueForLabel(j.company)}>{j.initial}</Badge>
                             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 7 }}>
                               <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
                                 <span style={{ fontSize: 18, fontWeight: 700 }}>{j.role}</span>
@@ -519,10 +507,7 @@ export default function AppDashboard() {
                               </div>
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10, flexShrink: 0 }}>
-                              <div style={{ textAlign: 'right' }}>
-                                <div style={{ fontFamily: T.mono, fontSize: 24, fontWeight: 600, color: T.green2 }}>{j.fit}</div>
-                                <div style={{ fontSize: 12, color: T.muted }}>estimated fit</div>
-                              </div>
+                              <MatchScoreRing score={j.fitScore} />
                               <div style={{ display: 'flex', gap: 7 }}>
                                 <Button href={appRoute('App Matches.dc.html')} style={{ height: 38, padding: '0 16px' }}>Apply</Button>
                                 <button type="button" title="Save" style={{ width: 38, height: 38, border: `1px solid ${T.line2}`, borderRadius: 9, background: 'transparent', cursor: 'pointer', fontSize: 13 }}>♡</button>
@@ -563,7 +548,7 @@ export default function AppDashboard() {
 
                       {/* Recent activity (dark) */}
                       <Card variant="invert" style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}><h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--jb-a-header)' }}>Recent activity</h3></div>
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}><h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: T.darkText }}>Recent activity</h3></div>
                         {hasActivity ? (
                           overnight.map((a, i) => (
                             <div key={i} style={{ display: 'flex', gap: 10, fontSize: 14 }}><span aria-hidden style={{ color: a.accent }}>{a.glyph}</span><span style={{ flex: 1 }}>{a.line}</span></div>
