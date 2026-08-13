@@ -7,6 +7,7 @@ export default function Button({ variant = 'primary', href, children, style, ...
       color: 'var(--jb-a-accent-ink)',
       border: 'none',
       fontWeight: 700,
+      boxShadow: 'var(--jb-a-shadow-accent)',
     },
     secondary: {
       background: 'var(--jb-a-card)',
