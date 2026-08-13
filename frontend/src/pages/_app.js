@@ -5,7 +5,7 @@ import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider } from 'next-themes';
 import ThemeProviderWrapper from '@/components/theme/ThemeProviderWrapper';
 import Head from 'next/head';
-import { Instrument_Serif, Public_Sans, IBM_Plex_Mono } from 'next/font/google';
+import { Space_Grotesk, Public_Sans, IBM_Plex_Mono } from 'next/font/google';
 
 /*
  * ============================================================================
@@ -24,13 +24,12 @@ import { Instrument_Serif, Public_Sans, IBM_Plex_Mono } from 'next/font/google';
  * ============================================================================
  */
 
-// Display / headings. Instrument Serif ships weight 400 only (roman + italic).
-const fontDisplay = Instrument_Serif({
+// Display / headings. Space Grotesk ships 500 (sub-headings) and 700 (headlines).
+const fontDisplay = Space_Grotesk({
   subsets: ['latin'],
-  weight: ['400'],
-  style: ['normal', 'italic'],
+  weight: ['500', '700'],
   display: 'swap',
-  fallback: ['Georgia', 'Times New Roman', 'serif'],
+  fallback: ['-apple-system', 'Helvetica Neue', 'sans-serif'],
 });
 
 // Body / UI sans. <-- SWAP THIS ONE LINE TO CHANGE THE SANS FACE.
