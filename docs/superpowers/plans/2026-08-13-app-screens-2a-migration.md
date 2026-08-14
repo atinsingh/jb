@@ -1244,40 +1244,48 @@ Run: `cd e2e && cat playwright.config.ts | grep -A5 webServer` to confirm what t
 Run: `cd e2e && npx playwright test specs/smoke --reporter=list`
 Expected: PASS — every route it already covers, including any marketing routes, renders without console/network errors.
 
-- [ ] **Step 3: Write and run a one-off Playwright CLI script that screenshots every touched surface**
+- [ ] **Step 3: Write and run a one-off Playwright screenshot sweep that REUSES the existing route manifest**
 
-This repo has no existing spec file that walks the marketing site, and Global Constraints forbid adding a new test framework — but a throwaway script driven by `playwright` (already a dependency via the `e2e` package) is not a new framework, it's a one-time verification aid. Create `e2e/tmp-visual-sweep.spec.ts`:
+**Do not hardcode a route list.** A survey done while Task 5 was in flight found this repo already has a mature E2E harness that makes a parallel list unnecessary and actively harmful (it would drift):
+
+- `e2e/support/routes.ts` exports `PUBLIC_ROUTES`, `AUTH_ROUTES`, `CANDIDATE_ROUTES`, `EMPLOYER_ROUTES` — **102 routes total**, each a `RouteSpec` with `path`, `name`, `audience`, and optional `skip`/`allowFailures`/`expectText`. Every marketing page this plan touches is already in `PUBLIC_ROUTES` (`/`, `/about`, `/pricing`, `/demo`, `/enterprise`, `/employers`, `/employers/pricing`, `/customers`, `/blogs`, all five `/features/*`, all the legal pages), and every app screen Tasks 1–5 touched is in the candidate/employer lists.
+- `e2e/fixtures/test.ts` exports a `test` with a `guards` fixture plus `storage`, `expectNoHorizontalOverflow`, `expectPageRendered` helpers. The guards already fail a test on console errors, failed API responses, and horizontal overflow — which is exactly the "is anything broken" half of this task's job, already automated.
+- `e2e/specs/smoke/routes.spec.ts` already runs all of that across the whole manifest (that's Step 2 above).
+
+So Step 2 covers correctness. Step 3 only needs to add what the harness does NOT do: capture images for a human/controller to eyeball for *visual* consistency. Create `e2e/specs/tmp-visual-sweep.spec.ts` importing from the existing harness rather than reinventing it:
 
 ```ts
-import { test } from '@playwright/test';
+import { test } from '../../fixtures/test';
+import {
+  PUBLIC_ROUTES,
+  CANDIDATE_ROUTES,
+  EMPLOYER_ROUTES,
+  type RouteSpec,
+} from '../../support/routes';
 
-const ROUTES = [
-  '/', '/about', '/pricing', '/employers', '/employers/pricing',
-  '/features/job-matching', '/features/resume-builder', '/features/interview-prep', '/features/cover-letters',
-  '/customers', '/enterprise', '/demo', '/contact',
-  '/app/login', '/app/login?as=employer', '/app/onboarding',
-  '/app/dashboard', '/app/matches', '/app/tracker', '/app/resume',
-  '/employer/dashboard',
-];
+// Every surface this plan repainted, drawn from the one manifest so it cannot
+// drift from what the smoke suite covers.
+const SWEEP: RouteSpec[] = [...PUBLIC_ROUTES, ...CANDIDATE_ROUTES, ...EMPLOYER_ROUTES];
 
-test.describe('visual sweep', () => {
-  for (const route of ROUTES) {
-    test(`screenshot ${route}`, async ({ page }) => {
-      const errors: string[] = [];
-      page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
-      page.on('pageerror', (err) => errors.push(String(err)));
-      await page.goto(route, { waitUntil: 'networkidle' });
-      await page.screenshot({ path: `tmp-screens/${route.replace(/[\/?=]/g, '_') || 'home'}.png`, fullPage: true });
-      if (errors.length) console.log(`CONSOLE ERRORS on ${route}:`, errors);
-    });
-  }
-});
+for (const route of SWEEP) {
+  test(`screenshot ${route.name} (${route.path})`, async ({ page, guards }) => {
+    if (route.skip) test.skip(true, route.skip);
+    if (route.allowFailures?.length) {
+      guards.allowFailures(...route.allowFailures);
+      guards.allowConsoleErrors();
+    }
+    await page.goto(route.path, { waitUntil: 'domcontentloaded' });
+    await page.waitForLoadState('networkidle').catch(() => {});
+    const slug = route.path.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'home';
+    await page.screenshot({ path: `tmp-screens/${slug}.png`, fullPage: true });
+  });
+}
 ```
 
-(Routes that require an authenticated session — `/app/dashboard`, `/app/matches`, `/app/tracker`, `/app/resume`, `/employer/dashboard` — will redirect to login if this suite runs signed-out; that's expected and fine, since the redirect target (`/app/login`) is itself in the sweep and screenshots correctly. If this repo's E2E harness already has an authenticated-state fixture, e.g. `e2e/support` storage-state helpers, use it for those five routes instead of accepting the redirect — check `e2e/support/` for an existing pattern before writing a new one.)
+Authenticated routes: `CANDIDATE_ROUTES`/`EMPLOYER_ROUTES` need a signed-in session. Task 4's implementer already used a stored employer auth session successfully in this sandbox, so the fixture pattern works — check how `e2e/specs/candidate/` and `e2e/specs/employer/` specs obtain their storage state (the `storage` export from `fixtures/test`) and apply the same `test.use({ storageState: ... })` pattern here, splitting the sweep into per-audience `test.describe` blocks. If you cannot get auth working quickly, fall back to sweeping `PUBLIC_ROUTES` only and note it — the app screens were already visually spot-checked in Tasks 4 and 5, so marketing is the genuinely-unverified half.
 
-Run: `cd e2e && npx playwright test tmp-visual-sweep.spec.ts --reporter=list`
-Expected: all screenshots captured to `e2e/tmp-screens/`, no `CONSOLE ERRORS` logged for any route.
+Run: `cd e2e && npx playwright test specs/tmp-visual-sweep.spec.ts --reporter=list`
+Expected: screenshots captured to `e2e/tmp-screens/`, no guard failures.
 
 - [ ] **Step 4: Review the screenshots for visual consistency**
 
@@ -1288,7 +1296,7 @@ If anything reads wrong (per Task 7's Global Constraint note: this repaint has n
 - [ ] **Step 5: Clean up the throwaway spec**
 
 ```bash
-rm -f e2e/tmp-visual-sweep.spec.ts
+rm -f e2e/specs/tmp-visual-sweep.spec.ts
 rm -rf e2e/tmp-screens
 ```
 
