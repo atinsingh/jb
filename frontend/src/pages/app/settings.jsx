@@ -33,10 +33,11 @@ const NOTIF_DEFS = [
   { key: 'product', label: 'Product updates', desc: 'Occasional news about new Jobocate features.' },
 ];
 
-// Shared field focus ring (replaces the old #jbapp input:focus styled-jsx rule).
+// Shared field focus ring — same `.jb-field:focus` idiom as /app/login and
+// /app/onboarding, driven by the --jb-a-* tokens via the style block below.
 const FIELD =
-  'w-full font-sans text-[14.5px] text-jb-ink bg-jb-paper border border-jb-line-input rounded-[11px] px-3.5 py-[11px] ' +
-  'transition-[box-shadow,border-color] duration-150 focus:outline-none focus:border-jb-green focus:shadow-[0_0_0_3px_rgba(31,164,99,0.15)]';
+  'jb-field w-full font-sans text-[14.5px] text-jb-ink bg-jb-paper border border-jb-line-input rounded-[11px] px-3.5 py-[11px] ' +
+  'transition-[box-shadow,border-color] duration-150 focus:outline-none';
 
 /* ----------------------------------------------------------------- helpers --- */
 function initialsFrom(name) {
@@ -271,6 +272,11 @@ export default function AppSettings() {
         <title>Settings — Jobocate</title>
       </Head>
 
+      {/* Same focus-ring idiom as /app/login and /app/onboarding: .jb-field:focus. */}
+      <style jsx>{`
+        .jb-field:focus { border-color: var(--jb-a-accent); box-shadow: 0 0 0 3px var(--jb-a-tint); }
+      `}</style>
+
       <div className="flex min-h-screen bg-jb-cream font-sans text-jb-ink [&_::-webkit-scrollbar]:w-2 [&_::-webkit-scrollbar]:h-2 [&_::-webkit-scrollbar-thumb]:bg-jb-line-3 [&_::-webkit-scrollbar-thumb]:rounded-lg">
         <AppSidebar active="settings" />
 
@@ -290,7 +296,8 @@ export default function AppSettings() {
               <button
                 onClick={save}
                 disabled={saving || !dirty}
-                className={`font-sans text-[13.5px] font-bold text-jb-green-ink bg-jb-green border-none rounded-full px-[18px] py-[9px] ${saving || !dirty ? 'opacity-55 cursor-default' : 'cursor-pointer'}`}
+                className={`font-sans text-[13.5px] font-bold border-none rounded-full px-[18px] py-[9px] ${saving || !dirty ? 'opacity-55 cursor-default' : 'cursor-pointer'}`}
+                style={{ color: 'var(--jb-a-accent-ink)', background: 'var(--jb-a-accent)' }}
               >
                 Save changes
               </button>
@@ -319,7 +326,7 @@ export default function AppSettings() {
                       onClick={() => setTab(t.id)}
                       className={`text-left flex items-center gap-2.5 font-sans text-[14.5px] border-none rounded-[10px] px-3.5 py-[11px] cursor-pointer ${on ? 'font-bold text-jb-ink bg-jb-soft' : 'font-medium text-jb-ink-muted bg-transparent'}`}
                     >
-                      <span className={`w-1.5 h-1.5 rounded-full ${on ? 'bg-jb-green' : 'bg-transparent'}`} />
+                      <span className="w-1.5 h-1.5 rounded-full" style={{ background: on ? 'var(--jb-a-accent)' : 'transparent' }} />
                       {t.label}
                     </button>
                   );
@@ -341,7 +348,7 @@ export default function AppSettings() {
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={avatar} alt="" className="w-16 h-16 flex-shrink-0 rounded-full object-cover" />
                       ) : (
-                        <span className="w-16 h-16 flex-shrink-0 rounded-full bg-jb-green text-jb-green-ink flex items-center justify-center font-bold text-[22px]">
+                        <span className="w-16 h-16 flex-shrink-0 rounded-full flex items-center justify-center font-bold text-[22px]" style={{ background: 'var(--jb-a-accent)', color: 'var(--jb-a-accent-ink)' }}>
                           {initialsFrom(profile.fullName) || '—'}
                         </span>
                       )}
@@ -429,7 +436,8 @@ export default function AppSettings() {
                       </div>
                       <Link
                         href="/app/preferences"
-                        className="flex-shrink-0 inline-flex items-center gap-[7px] text-[13.5px] font-bold text-jb-green-ink bg-jb-green rounded-full px-[18px] py-2.5 no-underline"
+                        className="flex-shrink-0 inline-flex items-center gap-[7px] text-[13.5px] font-bold rounded-full px-[18px] py-2.5 no-underline"
+                        style={{ color: 'var(--jb-a-accent-ink)', background: 'var(--jb-a-accent)' }}
                       >
                         Manage preferences →
                       </Link>
@@ -443,11 +451,13 @@ export default function AppSettings() {
                         {loading ? (
                           <Skel w={96} h={32} radius={999} />
                         ) : p.value ? (
-                          <span className="flex-shrink-0 max-w-[320px] text-[13.5px] font-semibold text-jb-green-text bg-jb-green-tint rounded-full px-[15px] py-2 whitespace-nowrap overflow-hidden text-ellipsis">{p.value}</span>
+                          // A set preference value is a completion state, so it
+                          // stays on the green success token, not brand blue.
+                          <span className="flex-shrink-0 max-w-[320px] text-[13.5px] font-semibold rounded-full px-[15px] py-2 whitespace-nowrap overflow-hidden text-ellipsis" style={{ color: 'var(--jb-a-accent-2)', background: 'var(--jb-a-chip-success-bg)' }}>{p.value}</span>
                         ) : p.offLabel ? (
                           <span className="flex-shrink-0 font-mono text-xs font-semibold tracking-[0.06em] uppercase text-jb-ink-subtle bg-[#F1EBDF] border border-[#E0D8C7] rounded-full px-[13px] py-1.5">{p.offLabel}</span>
                         ) : (
-                          <Link href="/app/preferences" className="flex-shrink-0 text-[13px] font-semibold text-jb-green-text no-underline">Add {p.label.toLowerCase()} ›</Link>
+                          <Link href="/app/preferences" className="flex-shrink-0 text-[13px] font-semibold no-underline" style={{ color: 'var(--jb-a-accent)' }}>Add {p.label.toLowerCase()} ›</Link>
                         )}
                       </div>
                     ))}
@@ -473,7 +483,8 @@ export default function AppSettings() {
                             onClick={() => toggleNotif(nDef.key)}
                             aria-pressed={on}
                             aria-label={nDef.label}
-                            className={`flex-shrink-0 relative w-[46px] h-[26px] rounded-full border-none cursor-pointer transition-colors duration-200 ${on ? 'bg-jb-green' : 'bg-[#D2C9B7]'}`}
+                            className="flex-shrink-0 relative w-[46px] h-[26px] rounded-full border-none cursor-pointer transition-colors duration-200"
+                            style={{ background: on ? 'var(--jb-a-accent-2)' : '#D2C9B7' }}
                           >
                             <span className={`absolute top-[3px] w-5 h-5 rounded-full bg-[#FBF8F1] shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-[left] duration-200 ${on ? 'left-[23px]' : 'left-[3px]'}`} />
                           </button>
@@ -489,10 +500,12 @@ export default function AppSettings() {
                     <h2 className="text-lg font-bold mb-6">Plan &amp; billing</h2>
                     {billing?.planName ? (
                       <div className="relative overflow-hidden bg-jb-deep rounded-2xl p-6 text-[#f2ede2] mb-[22px]">
-                        <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_90%_0%,rgba(31,164,99,0.3),transparent_60%)]" />
+                        <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 90% 0%, var(--jb-a-glow-accent), transparent 60%)' }} />
                         <div className="relative flex items-center justify-between gap-5 flex-wrap">
                           <div>
-                            <div className="font-mono text-[11px] tracking-[0.1em] uppercase text-jb-green-on-dark mb-2">
+                            {/* On-dark kicker — mirrors /app/login's accentColor, which uses
+                                --jb-a-accent-2 (green) on its own dark panel. */}
+                            <div className="font-mono text-[11px] tracking-[0.1em] uppercase mb-2" style={{ color: 'var(--jb-a-accent-2)' }}>
                               Current plan
                             </div>
                             <div className="font-display text-[28px] text-[#fbf8f1]">
@@ -502,7 +515,8 @@ export default function AppSettings() {
                           {/* Was App Offers — the candidate's *job offers* screen. */}
                           <Link
                             href={appRoute('App Subscription.dc.html')}
-                            className="bg-jb-green text-jb-green-ink text-sm font-bold px-5 py-3 rounded-full no-underline"
+                            className="text-sm font-bold px-5 py-3 rounded-full no-underline"
+                            style={{ color: 'var(--jb-a-accent-ink)', background: 'var(--jb-a-accent)' }}
                           >
                             Manage plan
                           </Link>
@@ -516,7 +530,8 @@ export default function AppSettings() {
                         action={
                           <Link
                             href={appRoute('App Upgrade.dc.html')}
-                            className="inline-flex items-center gap-[7px] mt-1.5 text-sm font-bold text-jb-green-ink bg-jb-green rounded-full px-5 py-[11px] no-underline"
+                            className="inline-flex items-center gap-[7px] mt-1.5 text-sm font-bold rounded-full px-5 py-[11px] no-underline"
+                            style={{ color: 'var(--jb-a-accent-ink)', background: 'var(--jb-a-accent)' }}
                           >
                             View plans →
                           </Link>
@@ -525,10 +540,10 @@ export default function AppSettings() {
                     )}
 
                     <div className="flex gap-5 flex-wrap">
-                      <Link href={appRoute('App Billing.dc.html')} className="text-[13px] font-semibold text-jb-green-text no-underline">
+                      <Link href={appRoute('App Billing.dc.html')} className="text-[13px] font-semibold no-underline" style={{ color: 'var(--jb-a-accent)' }}>
                         Billing history →
                       </Link>
-                      <Link href={appRoute('App Payment Methods.dc.html')} className="text-[13px] font-semibold text-jb-green-text no-underline">
+                      <Link href={appRoute('App Payment Methods.dc.html')} className="text-[13px] font-semibold no-underline" style={{ color: 'var(--jb-a-accent)' }}>
                         Manage payment methods →
                       </Link>
                     </div>

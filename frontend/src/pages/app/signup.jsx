@@ -46,11 +46,17 @@ export default function AppSignUp() {
   const isRoleStage = stage === 'role';
   const isFormStage = stage === 'form';
 
-  // Accent is one of two known brand colours (seeker green / employer blue), so
-  // we branch static Tailwind classes rather than compute colours at runtime.
-  const accentBtn = seeker ? 'bg-jb-green text-jb-green-ink' : 'bg-[#4263EB] text-white';
+  // Accent is one of two brand colours (seeker blue / employer blue), so we
+  // branch static Tailwind classes for structure and apply the colour itself
+  // inline via the --jb-a-* tokens (mirroring /app/login's convention).
+  // Seeker's field focus ring uses the shared `.jb-field` rule below (same
+  // idiom as /app/login and /app/onboarding); employer keeps its own literal
+  // blue, unrelated to this recolor.
+  const accentBtnStyle = seeker
+    ? { background: 'var(--jb-a-accent)', color: 'var(--jb-a-accent-ink)' }
+    : { background: '#4263EB', color: '#fff' };
   const accentFocus = seeker
-    ? 'focus:border-jb-green focus:shadow-[0_0_0_3px_rgba(31,164,99,0.15)]'
+    ? 'jb-field'
     : 'focus:border-[#4263EB] focus:shadow-[0_0_0_3px_rgba(66,99,235,0.15)]';
 
   // ----- role-select cards -----
@@ -66,12 +72,14 @@ export default function AppSignUp() {
       title: c.title,
       desc: c.desc,
       glyph: c.glyph,
-      cardClass: [
-        on ? (s ? 'bg-[#F4FBF6] border-jb-green' : 'bg-[#F5F7FE] border-[#4263EB]') : 'bg-jb-paper border-jb-line-2',
-        on ? (s ? 'shadow-[0_0_0_3px_rgba(31,164,99,0.16)]' : 'shadow-[0_0_0_3px_rgba(66,99,235,0.16)]') : '',
-      ].join(' '),
-      iconClass: s ? 'bg-jb-green-tint text-jb-green-text' : 'bg-[#EDF0FE] text-[#4263EB]',
-      radioClass: on ? (s ? 'border-jb-green bg-jb-green' : 'border-[#4263EB] bg-[#4263EB]') : 'border-[#D2C9B7] bg-transparent',
+      // Seeker's selected-state colour comes from --jb-a-* tokens (inline);
+      // employer's literal blue is untouched, unrelated to this recolor.
+      cardClass: on ? (s ? '' : 'bg-[#F5F7FE] border-[#4263EB] shadow-[0_0_0_3px_rgba(66,99,235,0.16)]') : 'bg-jb-paper border-jb-line-2',
+      cardStyle: on && s ? { background: 'var(--jb-a-tint)', borderColor: 'var(--jb-a-accent)', boxShadow: '0 0 0 3px var(--jb-a-tint)' } : undefined,
+      iconClass: s ? '' : 'bg-[#EDF0FE] text-[#4263EB]',
+      iconStyle: s ? { background: 'var(--jb-a-tint)', color: 'var(--jb-a-accent)' } : undefined,
+      radioClass: on ? (s ? '' : 'border-[#4263EB] bg-[#4263EB]') : 'border-[#D2C9B7] bg-transparent',
+      radioStyle: on && s ? { borderColor: 'var(--jb-a-accent)', background: 'var(--jb-a-accent)' } : undefined,
       check: on ? '✓' : '',
       pick: () => setRole(c.key),
     };
@@ -80,10 +88,14 @@ export default function AppSignUp() {
   // ----- password strength -----
   const score = passwordStrength(password);
   // Filled-bar colour by score; index 0 is unused (empty state uses the track).
-  const barPalette = ['bg-jb-line-3', 'bg-[#C9622E]', 'bg-[#D89A3E]', 'bg-jb-green-on-dark', 'bg-jb-green'];
+  // "Good"/"Strong" report a completion state, so they stay on the green
+  // success token (--jb-a-accent-2) rather than moving to brand blue.
+  const barPalette = ['bg-jb-line-3', 'bg-[#C9622E]', 'bg-[#D89A3E]', '', ''];
+  const barStyle = score >= 3 ? { background: 'var(--jb-a-accent-2)' } : undefined;
   const labels = ['', 'Weak', 'Fair', 'Good', 'Strong'];
   const strengthLabel = labels[score] || 'Weak';
-  const strengthColor = score >= 3 ? 'text-jb-green-text' : score === 0 ? 'text-jb-ink-ghost' : 'text-jb-amber-ink';
+  const strengthColor = score === 0 ? 'text-jb-ink-ghost' : score < 3 ? 'text-jb-amber-ink' : '';
+  const strengthStyle = score >= 3 ? { color: 'var(--jb-a-accent-2)' } : undefined;
 
   // ----- role-adaptive copy -----
   const roleLabel = seeker ? 'Job seeker' : 'Employer';
@@ -99,11 +111,15 @@ export default function AppSignUp() {
   const ctaLabel = 'Create account';
 
   // ----- brand panel (role adaptive) -----
+  // Seeker's glow uses the same --jb-a-glow-accent token as /app/login's dark
+  // panel; employer's literal blue glow is untouched.
   const brandGlow = seeker
-    ? 'bg-[radial-gradient(circle_at_82%_8%,rgba(31,164,99,0.32),transparent_55%),radial-gradient(circle_at_8%_100%,rgba(31,164,99,0.18),transparent_50%)]'
-    : 'bg-[radial-gradient(circle_at_82%_8%,rgba(66,99,235,0.34),transparent_55%),radial-gradient(circle_at_8%_100%,rgba(66,99,235,0.18),transparent_50%)]';
-  const kickerColor = seeker ? 'text-jb-green-on-dark' : 'text-[#8DA2F5]';
-  const perkIcon = seeker ? 'bg-[#1E2D24] text-jb-green-on-dark' : 'bg-[#1E2436] text-[#8DA2F5]';
+    ? 'radial-gradient(circle at 82% 8%, var(--jb-a-glow-accent), transparent 55%), radial-gradient(circle at 8% 100%, var(--jb-a-glow-accent), transparent 50%)'
+    : 'radial-gradient(circle at 82% 8%, rgba(66,99,235,0.34), transparent 55%), radial-gradient(circle at 8% 100%, rgba(66,99,235,0.18), transparent 50%)';
+  // On-dark decorative accent — mirrors /app/login's accentColor, which uses
+  // --jb-a-accent-2 (green) for the candidate side of its own dark panel.
+  const kickerColor = seeker ? 'var(--jb-a-accent-2)' : '#8DA2F5';
+  const perkIconStyle = seeker ? { background: '#1E2D24', color: 'var(--jb-a-accent-2)' } : { background: '#1E2436', color: '#8DA2F5' };
   const brandKicker = seeker ? 'Free to start' : 'Free to post your first role';
   const brandHeadline = seeker ? 'Set it up once. Wake up to interviews.' : 'Post once. Wake up to a shortlist.';
   const perks = seeker
@@ -166,6 +182,11 @@ export default function AppSignUp() {
         <title>Sign up — Jobocate</title>
       </Head>
 
+      {/* Same focus-ring idiom as /app/login: .jb-field:focus. */}
+      <style jsx>{`
+        .jb-field:focus { outline: none; border-color: var(--jb-a-accent); box-shadow: 0 0 0 3px var(--jb-a-tint); }
+      `}</style>
+
       <div className="grid grid-cols-1 min-[880px]:grid-cols-2 min-h-screen bg-jb-cream font-sans text-jb-ink">
         {/* FORM SIDE */}
         <div className="flex flex-col px-6 py-9 sm:px-14">
@@ -179,7 +200,7 @@ export default function AppSignUp() {
             {isRoleStage && (
               <div>
                 <div className="inline-flex self-start items-center gap-2 border border-jb-line-input rounded-full px-[13px] py-1.5 mb-5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-jb-green" />
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--jb-a-accent)' }} />
                   <span className="font-mono text-[11px] tracking-[0.1em] uppercase text-jb-ink-muted">
                     Free to start
                   </span>
@@ -197,15 +218,16 @@ export default function AppSignUp() {
                       key={c.key}
                       onClick={c.pick}
                       className={`relative text-left flex items-center gap-4 border-[1.5px] rounded-2xl p-5 cursor-pointer font-sans ${c.cardClass}`}
+                      style={c.cardStyle}
                     >
-                      <span className={`w-12 h-12 flex-shrink-0 rounded-[13px] flex items-center justify-center text-[22px] ${c.iconClass}`}>
+                      <span className={`w-12 h-12 flex-shrink-0 rounded-[13px] flex items-center justify-center text-[22px] ${c.iconClass}`} style={c.iconStyle}>
                         {c.glyph}
                       </span>
                       <span className="flex-1">
                         <span className="block text-[17px] font-bold text-jb-ink mb-[3px]">{c.title}</span>
                         <span className="block text-[13.5px] leading-[1.45] text-jb-ink-subtle">{c.desc}</span>
                       </span>
-                      <span className={`flex-shrink-0 w-6 h-6 rounded-full border-[1.5px] text-white flex items-center justify-center text-[13px] ${c.radioClass}`}>
+                      <span className={`flex-shrink-0 w-6 h-6 rounded-full border-[1.5px] text-white flex items-center justify-center text-[13px] ${c.radioClass}`} style={c.radioStyle}>
                         {c.check}
                       </span>
                     </button>
@@ -214,13 +236,14 @@ export default function AppSignUp() {
 
                 <button
                   onClick={() => setStage('form')}
-                  className={`flex items-center justify-center gap-[9px] w-full text-base font-bold p-[15px] rounded-full border-none cursor-pointer mt-6 font-sans ${accentBtn}`}
+                  className="flex items-center justify-center gap-[9px] w-full text-base font-bold p-[15px] rounded-full border-none cursor-pointer mt-6 font-sans"
+                  style={accentBtnStyle}
                 >
                   Continue <span className="text-[17px]">&rarr;</span>
                 </button>
                 <p className="text-sm text-jb-ink-muted text-center mt-[18px]">
                   Already have an account?{' '}
-                  <Link href={appRoute('App Login.dc.html')} className="text-jb-green-text font-semibold no-underline">
+                  <Link href={appRoute('App Login.dc.html')} className="font-semibold no-underline" style={{ color: 'var(--jb-a-accent)' }}>
                     Log in
                   </Link>
                 </p>
@@ -292,7 +315,8 @@ export default function AppSignUp() {
                   <button
                     type="button"
                     onClick={() => setShowPwd((v) => !v)}
-                    className="font-sans text-[13px] font-semibold text-jb-green-text bg-transparent border-none cursor-pointer p-0"
+                    className="font-sans text-[13px] font-semibold bg-transparent border-none cursor-pointer p-0"
+                    style={{ color: 'var(--jb-a-accent)' }}
                   >
                     {showPwd ? 'Hide' : 'Show'}
                   </button>
@@ -311,10 +335,10 @@ export default function AppSignUp() {
                 <div className="flex items-center gap-2.5 mb-[22px]">
                   <div className="flex-1 flex gap-[5px]">
                     {[0, 1, 2, 3].map((i) => (
-                      <span key={i} className={`flex-1 h-[5px] rounded-full ${i < score ? barPalette[score] : 'bg-jb-line-2'}`} />
+                      <span key={i} className={`flex-1 h-[5px] rounded-full ${i < score ? barPalette[score] : 'bg-jb-line-2'}`} style={i < score ? barStyle : undefined} />
                     ))}
                   </div>
-                  <span className={`font-mono text-[11px] font-semibold min-w-[54px] text-right ${strengthColor}`}>
+                  <span className={`font-mono text-[11px] font-semibold min-w-[54px] text-right ${strengthColor}`} style={strengthStyle}>
                     {strengthLabel}
                   </span>
                 </div>
@@ -328,7 +352,8 @@ export default function AppSignUp() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className={`flex items-center justify-center gap-[9px] w-full text-base font-bold p-[15px] rounded-full border-none font-sans ${accentBtn} ${submitting ? 'opacity-70 cursor-default' : 'cursor-pointer'}`}
+                  className={`flex items-center justify-center gap-[9px] w-full text-base font-bold p-[15px] rounded-full border-none font-sans ${submitting ? 'opacity-70 cursor-default' : 'cursor-pointer'}`}
+                  style={accentBtnStyle}
                 >
                   {submitting ? 'Creating…' : ctaLabel} <span className="text-[18px]">&rarr;</span>
                 </button>
@@ -348,9 +373,9 @@ export default function AppSignUp() {
 
         {/* BRAND SIDE — hidden below 880px so the form gets the full width. */}
         <div className="relative overflow-hidden bg-jb-deep p-12 hidden min-[880px]:flex min-[880px]:flex-col min-[880px]:justify-between">
-          <div className={`absolute inset-0 pointer-events-none ${brandGlow}`} />
+          <div className="absolute inset-0 pointer-events-none" style={{ background: brandGlow }} />
 
-          <div className={`relative font-mono text-[11px] tracking-[0.14em] uppercase ${kickerColor}`}>
+          <div className="relative font-mono text-[11px] tracking-[0.14em] uppercase" style={{ color: kickerColor }}>
             &mdash; {brandKicker}
           </div>
 
@@ -362,7 +387,7 @@ export default function AppSignUp() {
             <div className="flex flex-col gap-[11px] mb-[30px]">
               {perks.map((p) => (
                 <div key={p} className="flex items-center gap-3">
-                  <span className={`w-[26px] h-[26px] flex-shrink-0 rounded-full flex items-center justify-center text-xs ${perkIcon}`}>
+                  <span className="w-[26px] h-[26px] flex-shrink-0 rounded-full flex items-center justify-center text-xs" style={perkIconStyle}>
                     &#10003;
                   </span>
                   <span className="text-[14.5px] text-[#e4decf]">{p}</span>
@@ -373,7 +398,7 @@ export default function AppSignUp() {
             <div className="bg-[#1e1c15] border border-[#2c2a22] rounded-2xl p-[18px] shadow-[0_30px_60px_-28px_rgba(0,0,0,0.6)]">
               <div className="flex items-center justify-between mb-3.5">
                 <span className="text-[13px] font-bold text-[#fbf8f1]">{statTitle}</span>
-                <span className={`font-mono text-[11px] ${kickerColor}`}>&#9679; avg</span>
+                <span className="font-mono text-[11px]" style={{ color: kickerColor }}>&#9679; avg</span>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="bg-jb-deep rounded-[10px] p-[13px]">
@@ -381,7 +406,7 @@ export default function AppSignUp() {
                   <div className="text-xs text-jb-ink-subtle">{stat1Label}</div>
                 </div>
                 <div className="bg-jb-deep rounded-[10px] p-[13px]">
-                  <div className={`font-mono text-2xl font-semibold ${kickerColor}`}>{stat2}</div>
+                  <div className="font-mono text-2xl font-semibold" style={{ color: kickerColor }}>{stat2}</div>
                   <div className="text-xs text-jb-ink-subtle">{stat2Label}</div>
                 </div>
               </div>
@@ -389,7 +414,7 @@ export default function AppSignUp() {
           </div>
 
           <div className="relative flex items-center gap-2 text-[13px] text-jb-ink-faint">
-            <span className="text-jb-green tracking-[0.1em]">&#9733;&#9733;&#9733;&#9733;&#9733;</span>
+            <span style={{ color: kickerColor, letterSpacing: '0.1em' }}>&#9733;&#9733;&#9733;&#9733;&#9733;</span>
             {brandFootnote}
           </div>
         </div>
