@@ -401,7 +401,7 @@ export default function Enterprise() {
                 width: 46,
                 height: 46,
                 borderRadius: '50%',
-                background: '#3A6F4E',
+                background: 'var(--jb-d-accent)',
                 color: '#fff',
                 display: 'flex',
                 alignItems: 'center',

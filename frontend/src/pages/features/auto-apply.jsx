@@ -264,7 +264,7 @@ export default function AutoApplyPage() {
                       style={{
                         textAlign: 'left',
                         background: on ? 'var(--jb-d-panel-solid)' : 'transparent',
-                        border: `1px solid ${on ? '#3C5A47' : 'var(--jb-d-line-card)'}`,
+                        border: `1px solid ${on ? 'var(--jb-d-accent)' : 'var(--jb-d-line-card)'}`,
                         borderRadius: 14,
                         padding: 20,
                         cursor: 'pointer',
@@ -346,7 +346,7 @@ export default function AutoApplyPage() {
           <div style={{ color: 'var(--jb-d-accent)', fontSize: 16, letterSpacing: '0.12em', marginBottom: 22 }}>— OUR PROMISE</div>
           <p style={{ fontFamily: 'var(--jb-font-display)', fontSize: 'clamp(26px, 5vw, 38px)', lineHeight: 1.25, margin: '0 0 28px' }}>We only auto-apply to real, verified career pages — no resale boards, no aggregators. And nothing goes out until you approve it.</p>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 13 }}>
-            <span style={{ width: 46, height: 46, borderRadius: '50%', background: '#3A6F4E', color: 'var(--jb-d-panel)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 15 }}>JB</span>
+            <span style={{ width: 46, height: 46, borderRadius: '50%', background: 'var(--jb-d-accent)', color: 'var(--jb-d-panel)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 15 }}>JB</span>
             <div style={{ textAlign: 'left' }}>
               <div style={{ fontWeight: 700, fontSize: 15 }}>Jobocate</div>
               <div style={{ fontSize: 13.5, color: 'var(--jb-d-ink-65)' }}>How auto-apply works, every time</div>
