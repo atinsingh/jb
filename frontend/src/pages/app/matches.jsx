@@ -6,6 +6,11 @@ import Link from 'next/link';
 import AppSidebar from '@/components/app/AppSidebar';
 import { appRoute } from '@/components/app/appRoutes';
 import { LoadingState, EmptyState, ErrorState } from '@/components/app/AppStates';
+import Card from '@/components/app/ui/Card';
+import Button from '@/components/app/ui/Button';
+import PageHeader from '@/components/app/ui/PageHeader';
+import Badge, { hueForLabel } from '@/components/app/ui/Badge';
+import MatchScoreRing from '@/components/app/ui/MatchScoreRing';
 import {
   getMyMatches,
   getJobRecommendations,
@@ -76,11 +81,6 @@ const seniorityMatches = (title, key) => {
 const within7d = (d) => !!d && (Date.now() - new Date(d).getTime()) / 86400000 <= 7;
 
 /* ----------------------------------------------------------- normalize --- */
-const TINTS = [
-  { bg: '#EAF6EE', fg: '#157A49' },
-  { bg: '#F4EFE4', fg: '#1B1A16' },
-];
-
 const initialsOf = (name) => {
   if (!name) return '··';
   const parts = String(name).trim().split(/\s+/);
@@ -126,7 +126,6 @@ const stripHtml = (s) =>
 const normalizeMatch = (m, i) => {
   const job = m.job || m.scrapedJob || m.jobDetails || m;
   const score = m.score ?? m.matchScore ?? m.overallScore ?? job.matchScore;
-  const tint = TINTS[score != null && score >= 90 ? 0 : 1] || TINTS[1];
   const rawTags = job.tags || job.skills || m.matchedSkills || [];
   const tags = (Array.isArray(rawTags) ? rawTags : []).slice(0, 3).map((t) => (typeof t === 'string' ? t : t?.name)).filter(Boolean);
   return {
@@ -158,16 +157,11 @@ const normalizeMatch = (m, i) => {
     eligibility: m.eligibility || job.eligibility || null,
     externalUrl: job.externalUrl || job.canonicalUrl || job.url || null,
     isNew: m.isNew ?? isRecent(job),
-    bg: tint.bg,
-    fg: tint.fg,
     tags,
     reason: stripHtml(m.matchExplanation || m.reason || m.matchReason || m.explanation || job.description || '').slice(0, 220),
     isInterested: m.isInterested ?? false,
   };
 };
-
-// Shared card shell.
-const CARD = 'bg-jb-paper border border-jb-line-2 rounded-[18px] p-[22px]';
 
 /* ----------------------------------------------------------- component --- */
 export default function AppMatches() {
@@ -326,67 +320,64 @@ export default function AppMatches() {
         <title>Job Matches — Jobocate</title>
       </Head>
 
-      <div className="flex min-h-screen bg-jb-cream font-sans text-jb-ink [&_::-webkit-scrollbar]:w-2 [&_::-webkit-scrollbar]:h-2 [&_::-webkit-scrollbar-thumb]:bg-jb-line-3 [&_::-webkit-scrollbar-thumb]:rounded-lg">
+      <div className="flex min-h-screen font-sans [&_::-webkit-scrollbar]:w-2 [&_::-webkit-scrollbar]:h-2" style={{ background: 'var(--jb-a-stage)', color: 'var(--jb-a-ink)' }}>
         <AppSidebar active="matches" />
 
         <main className="flex-1 min-w-0 flex flex-col">
           {/* HEADER */}
-          <header className="sticky top-0 z-20 flex items-center flex-wrap gap-3 px-5 py-[15px] bg-[rgba(247,243,234,0.85)] backdrop-blur-[10px] border-b border-jb-line">
-            <div className="font-mono text-[11.5px] tracking-[0.1em] uppercase text-jb-ink-faint">Workspace / Job Matches</div>
+          <header className="sticky top-0 z-20 flex items-center flex-wrap gap-3 px-5 py-[15px] backdrop-blur-[10px]" style={{ background: 'color-mix(in srgb, var(--jb-a-header) 85%, transparent)', borderBottom: '1px solid var(--jb-a-line)' }}>
+            <div className="font-mono text-[11.5px] tracking-[0.1em] uppercase" style={{ color: 'var(--jb-a-ink-muted)' }}>Workspace / Job Matches</div>
             <div className="flex-1 min-w-[12px]" />
             {/* flexible search so the header can't push wider than the viewport */}
-            <div className="flex items-center gap-[9px] bg-jb-paper border border-jb-line-3 rounded-full px-[15px] py-[9px] flex-[1_1_180px] max-w-[280px] min-w-0">
-              <span className="text-jb-ink-ghost text-sm">⌕</span>
+            <div className="flex items-center gap-[9px] rounded-full px-[15px] py-[9px] flex-[1_1_180px] max-w-[280px] min-w-0" style={{ background: 'var(--jb-a-control)', border: '1px solid var(--jb-a-line-strong)' }}>
+              <span className="text-sm" style={{ color: 'var(--jb-a-ink-muted)' }}>⌕</span>
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') runSearch(); }}
                 placeholder="Search roles, companies…"
                 aria-label="Search roles"
-                className="flex-1 border-none bg-transparent font-sans text-sm text-jb-ink min-w-0 focus:outline-none"
+                className="flex-1 border-none bg-transparent font-sans text-sm min-w-0 focus:outline-none"
+                style={{ color: 'var(--jb-a-ink)' }}
               />
-              <span className="font-mono text-[11px] text-jb-ink-ghost border border-jb-line-3 rounded-[5px] px-[5px] py-px">↵</span>
+              <span className="font-mono text-[11px] rounded-[5px] px-[5px] py-px" style={{ color: 'var(--jb-a-ink-muted)', border: '1px solid var(--jb-a-line-strong)' }}>↵</span>
             </div>
             {/* Was "Auto-apply all ✦" — the loudest control on the page promised
                 exactly the bulk-blast behaviour this product positions against,
                 and linked to a settings page rather than applying to anything.
                 Now it describes its destination, and is styled as secondary so
                 it stops competing with the per-role Apply action. */}
-            <Link
-              href={appRoute('App Auto-Apply.dc.html')}
-              className="inline-flex items-center gap-[7px] border border-jb-line-2 text-jb-ink text-[13.5px] font-semibold px-4 py-2.5 rounded-full no-underline hover:bg-jb-surface-2"
-            >
+            <Button href={appRoute('App Auto-Apply.dc.html')} variant="secondary" style={{ borderRadius: 999, height: 40 }}>
               Auto-apply settings
-            </Link>
+            </Button>
           </header>
 
           <div className="px-8 pt-[30px] pb-12 w-full">
             {/* TITLE */}
-            <div className="flex items-end justify-between gap-6 mb-[22px]">
-              <div>
-                <h1 className="font-display font-normal text-[40px] leading-none tracking-[-0.01em] mb-2">
-                  {browsing ? 'Open roles' : 'Your matches'}
-                </h1>
-                <p className="text-[15.5px] text-jb-ink-muted m-0">
-                  {browsing ? (
-                    <>
-                      <b className="text-jb-ink">{total} roles</b> you’re eligible for
-                      {targetCountries.length ? (
-                        <> · in or remote to {targetCountries.join(', ')}</>
-                      ) : candidateCountry ? (
-                        <> · in or remote to {candidateCountry}</>
-                      ) : (
-                        <> · <Link href="/app/preferences" className="text-jb-green-text font-semibold">set your job preferences</Link> to filter by location</>
-                      )}
-                      {query ? <> · “{query}”</> : null}
-                    </>
-                  ) : (
-                    <>
-                      <b className="text-jb-ink">{total} roles</b> fit your profile · <span className="text-jb-green-text font-semibold">{newToday} new today</span>
-                    </>
-                  )}
-                </p>
-              </div>
+            <div style={{ marginBottom: 22 }}>
+              <PageHeader
+                title={browsing ? 'Open roles' : 'Your matches'}
+                level="h1"
+              />
+              <p style={{ fontSize: 15.5, color: 'var(--jb-a-ink-2)', margin: '10px 0 0' }}>
+                {browsing ? (
+                  <>
+                    <b style={{ color: 'var(--jb-a-ink)' }}>{total} roles</b> you’re eligible for
+                    {targetCountries.length ? (
+                      <> · in or remote to {targetCountries.join(', ')}</>
+                    ) : candidateCountry ? (
+                      <> · in or remote to {candidateCountry}</>
+                    ) : (
+                      <> · <Link href="/app/preferences" style={{ color: 'var(--jb-a-accent)', fontWeight: 600 }}>set your job preferences</Link> to filter by location</>
+                    )}
+                    {query ? <> · “{query}”</> : null}
+                  </>
+                ) : (
+                  <>
+                    <b style={{ color: 'var(--jb-a-ink)' }}>{total} roles</b> fit your profile · <span style={{ color: 'var(--jb-a-accent-2)', fontWeight: 600 }}>{newToday} new today</span>
+                  </>
+                )}
+              </p>
             </div>
 
             {/* FILTER BAR */}
@@ -398,16 +389,16 @@ export default function AppMatches() {
               <FilterDropdown label="Seniority" value={filters.seniority} options={SENIORITY_OPTS} onSelect={(v) => setFilter('seniority', v)} />
               <FilterChip label="This week" active={filters.thisWeek} onClick={() => setFilter('thisWeek', true)} />
               <div className="flex-1" />
-              <span className="font-mono text-xs text-jb-ink-subtle">
+              <span className="font-mono text-xs" style={{ color: 'var(--jb-a-ink-muted)' }}>
                 {anyFilter ? `${visibleJobs.length} shown` : browsing ? 'Latest roles' : 'Sorted by match'}
               </span>
             </div>
 
             {/* ERROR STATE */}
             {error && !loading && (
-              <div className={CARD}>
+              <Card style={{ padding: '20px 30px' }}>
                 <ErrorState error={error} onRetry={load} />
-              </div>
+              </Card>
             )}
 
             {/* JOB CARDS */}
@@ -419,23 +410,27 @@ export default function AppMatches() {
                 : visibleJobs.map((job, i) => {
                     const on = job.jobId ? !!interested[job.jobId] : false;
                     return (
-                      <div key={job.id || i} onClick={() => job.jobId && setDetail(job)} className={`${CARD} transition-[border-color] duration-150 hover:border-jb-green ${job.jobId ? 'cursor-pointer' : 'cursor-default'}`}>
+                      <Card
+                        key={job.id || i}
+                        onClick={() => job.jobId && setDetail(job)}
+                        style={{ padding: 22, cursor: job.jobId ? 'pointer' : 'default', transition: 'border-color 150ms' }}
+                      >
                         <div className="flex items-start gap-4">
-                          <CompanyAvatar logoUrl={job.logoUrl} initials={job.logo} bg={job.bg} fg={job.fg} />
+                          <CompanyAvatar logoUrl={job.logoUrl} initials={job.logo} hue={hueForLabel(job.company)} />
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2.5 mb-[5px]">
                               <h3 className="text-[17.5px] font-bold m-0">{job.role}</h3>
-                              {job.isNew && <span className="font-mono text-[11px] font-semibold text-jb-green-ink bg-jb-green px-2 py-0.5 rounded-full">NEW</span>}
+                              {job.isNew && <Badge tone="success">NEW</Badge>}
                             </div>
-                            <div className="flex items-center gap-[9px] text-[13.5px] text-jb-ink-muted mb-3.5 flex-wrap">
-                              <span className="font-semibold text-jb-ink">{job.company}</span>
-                              {job.location && <><span className="text-[#c9bfac]">·</span><span>{job.location}</span></>}
-                              {job.type && <><span className="text-[#c9bfac]">·</span><span>{job.type}</span></>}
-                              {job.salary && <><span className="text-[#c9bfac]">·</span><span className="font-mono text-jb-green-text">{job.salary}</span></>}
+                            <div className="flex items-center gap-[9px] text-[13.5px] mb-3.5 flex-wrap" style={{ color: 'var(--jb-a-ink-2)' }}>
+                              <span className="font-semibold" style={{ color: 'var(--jb-a-ink)' }}>{job.company}</span>
+                              {job.location && <><span style={{ color: 'var(--jb-a-ink-muted)' }}>·</span><span>{job.location}</span></>}
+                              {job.type && <><span style={{ color: 'var(--jb-a-ink-muted)' }}>·</span><span>{job.type}</span></>}
+                              {job.salary && <><span style={{ color: 'var(--jb-a-ink-muted)' }}>·</span><span className="font-mono" style={{ color: 'var(--jb-a-accent-2)' }}>{job.salary}</span></>}
                             </div>
                             <div className="flex items-center gap-[7px] flex-wrap">
                               {job.tags.map((t, ti) => (
-                                <span key={ti} className="text-xs font-medium text-jb-ink-muted bg-[#f4efe4] rounded-[7px] px-2.5 py-[5px]">{t}</span>
+                                <Badge key={ti} tone="neutral">{t}</Badge>
                               ))}
                             </div>
                           </div>
@@ -448,21 +443,14 @@ export default function AppMatches() {
                                   precision, so low-confidence scores are rendered
                                   muted and labelled as an estimate. */}
                               {job.match ? (
-                                <>
-                                  <div
-                                    className={`font-mono text-2xl font-semibold leading-none ${
-                                      job.lowConfidence ? 'text-jb-ink-subtle' : 'text-jb-green-text'
-                                    }`}
-                                    title={job.lowConfidence ? 'This posting listed no skills, so the score is a rough estimate.' : undefined}
-                                  >
-                                    {job.match}
-                                  </div>
-                                  <div className="text-[11px] text-jb-ink-subtle font-mono">
-                                    {job.lowConfidence ? 'estimate' : 'match'}
-                                  </div>
-                                </>
+                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                                  <MatchScoreRing score={job.matchNum} size={44} />
+                                  {job.lowConfidence && (
+                                    <span style={{ fontSize: 10.5, color: 'var(--jb-a-ink-muted)' }}>estimate</span>
+                                  )}
+                                </div>
                               ) : job.source ? (
-                                <span className="font-mono text-[11px] font-semibold text-jb-ink-subtle bg-[#f4efe4] px-[9px] py-1 rounded-full">via {job.source}</span>
+                                <Badge tone="neutral">via {job.source}</Badge>
                               ) : null}
                             </div>
                             <div className="flex gap-2">
@@ -470,24 +458,29 @@ export default function AppMatches() {
                                 onClick={(e) => { e.stopPropagation(); toggleInterest(job); }}
                                 title={on ? 'Saved as interested' : 'Mark as interested'}
                                 aria-label={on ? 'Saved as interested' : 'Mark as interested'}
-                                className={`w-10 h-10 rounded-[11px] cursor-pointer text-base hover:bg-[#f4efe4] ${on ? 'border border-jb-green bg-jb-green-tint text-jb-green-text' : 'border border-jb-line-3 bg-jb-paper text-jb-ink-subtle'}`}
+                                style={{
+                                  width: 40, height: 40, borderRadius: 11, cursor: 'pointer', fontSize: 16,
+                                  border: `1px solid ${on ? 'var(--jb-a-tint-line)' : 'var(--jb-a-line-strong)'}`,
+                                  background: on ? 'var(--jb-a-tint)' : 'var(--jb-a-card)',
+                                  color: on ? 'var(--jb-a-accent-2)' : 'var(--jb-a-ink-muted)',
+                                }}
                               >
                                 {on ? '♥' : '♡'}
                               </button>
                               {job.externalUrl ? (
-                                <a href={job.externalUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-2 bg-jb-ink text-jb-cream text-[13.5px] font-semibold px-[18px] py-[11px] rounded-[11px] no-underline hover:bg-[#2a2820]">Apply →</a>
+                                <a href={job.externalUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'var(--jb-a-accent)', color: 'var(--jb-a-accent-ink)', fontWeight: 700, fontSize: 13.5, padding: '0 18px', height: 40, borderRadius: 11, textDecoration: 'none', boxShadow: 'var(--jb-a-shadow-accent)' }}>Apply →</a>
                               ) : (
-                                <Link href={appRoute('App Apply.dc.html')} className="inline-flex items-center gap-2 bg-jb-ink text-jb-cream text-[13.5px] font-semibold px-[18px] py-[11px] rounded-[11px] no-underline hover:bg-[#2a2820]">Apply →</Link>
+                                <Button href={appRoute('App Apply.dc.html')} style={{ borderRadius: 11 }}>Apply →</Button>
                               )}
                             </div>
                           </div>
                         </div>
                         {(job.eligibility || job.reason) && (
-                          <div className="mt-4 pt-[15px] border-t border-jb-soft-2 flex flex-col gap-[9px]">
+                          <div className="mt-4 pt-[15px] flex flex-col gap-[9px]" style={{ borderTop: '1px solid var(--jb-a-line)' }}>
                             {job.eligibility && (
                               <div className="flex items-center gap-2.5 flex-wrap">
                                 <EligBadge status={job.eligibility.status} label={job.eligibility.label} />
-                                <span className="text-[13px] text-jb-ink-muted">{job.eligibility.geographyExplanation}</span>
+                                <span className="text-[13px]" style={{ color: 'var(--jb-a-ink-2)' }}>{job.eligibility.geographyExplanation}</span>
                                 {/* "Eligible with conditions" without naming the
                                     condition makes the candidate guess. The
                                     engine already produces a reason per soft
@@ -496,7 +489,7 @@ export default function AppMatches() {
                                   .filter((r) => r.severity === 'soft')
                                   .slice(0, 1)
                                   .map((r) => (
-                                    <span key={r.code} className="text-[13px] text-[#8A6100]">
+                                    <span key={r.code} className="text-[13px]" style={{ color: 'var(--jb-a-status-warn)' }}>
                                       — {r.message}
                                     </span>
                                   ))}
@@ -512,13 +505,13 @@ export default function AppMatches() {
                                     debug output and merely restated the "72% match"
                                     above it. The verdict now lives in the detail
                                     modal, where a verdict belongs. */}
-                                <span className="font-mono text-[11px] tracking-[0.06em] uppercase text-jb-green flex-shrink-0">{browsing ? 'About' : 'Why it fits'}</span>
-                                <span className="text-[13px] text-jb-ink-muted overflow-hidden text-ellipsis whitespace-nowrap">{job.reason}</span>
+                                <span className="font-mono text-[11px] tracking-[0.06em] uppercase flex-shrink-0" style={{ color: 'var(--jb-a-accent-2)' }}>{browsing ? 'About' : 'Why it fits'}</span>
+                                <span className="text-[13px] overflow-hidden text-ellipsis whitespace-nowrap" style={{ color: 'var(--jb-a-ink-2)' }}>{job.reason}</span>
                               </div>
                             )}
                           </div>
                         )}
-                      </div>
+                      </Card>
                     );
                   })}
             </div>
@@ -526,7 +519,7 @@ export default function AppMatches() {
             {/* EMPTY STATE — explains itself with real pool counts rather than
                 falling back to an unfiltered, out-of-country job list. */}
             {!loading && !error && jobs.length === 0 && (
-              <div className={`${CARD} px-[30px] py-5`}>
+              <Card style={{ padding: '20px 30px' }}>
                 {impact && impact.poolSize > 0 && targetCountries.length > 0 ? (
                   <EmptyState
                     icon="◎"
@@ -535,7 +528,8 @@ export default function AppMatches() {
                     action={
                       <Link
                         href={appRoute('App Job Profiles.dc.html')}
-                        className="mt-1 inline-flex items-center gap-2 font-sans text-[13.5px] font-semibold text-jb-green-text no-underline"
+                        className="mt-1 inline-flex items-center gap-2 font-sans text-[13.5px] font-semibold no-underline"
+                        style={{ color: 'var(--jb-a-accent-2)' }}
                       >
                         Widen your target countries →
                       </Link>
@@ -555,7 +549,8 @@ export default function AppMatches() {
                     action={
                       <Link
                         href={appRoute('App Job Profiles.dc.html')}
-                        className="mt-1 inline-flex items-center gap-2 font-sans text-[13.5px] font-semibold text-jb-green-text no-underline"
+                        className="mt-1 inline-flex items-center gap-2 font-sans text-[13.5px] font-semibold no-underline"
+                        style={{ color: 'var(--jb-a-accent-2)' }}
                       >
                         Set up a job profile →
                       </Link>
@@ -568,23 +563,25 @@ export default function AppMatches() {
                     hint={query ? 'Try a different search term.' : 'Roles from company boards will appear here once ingested.'}
                   />
                 )}
-              </div>
+              </Card>
             )}
             {!loading && !error && jobs.length > 0 && visibleJobs.length === 0 && (
-              <div className={`${CARD} px-[30px] py-5`}>
+              <Card style={{ padding: '20px 30px' }}>
                 <EmptyState
                   icon="⚑"
                   title="No roles match these filters"
                   hint="Loosen a filter to see more roles."
-                  action={<button type="button" onClick={resetFilters} className="mt-1 font-sans text-[13.5px] font-semibold text-jb-green-text bg-transparent border-none cursor-pointer">Clear filters</button>}
+                  action={<button type="button" onClick={resetFilters} className="mt-1 font-sans text-[13.5px] font-semibold bg-transparent border-none cursor-pointer" style={{ color: 'var(--jb-a-accent-2)' }}>Clear filters</button>}
                 />
-              </div>
+              </Card>
             )}
 
             {/* LOAD MORE */}
             {!loading && !error && jobs.length > 0 && remaining > 0 && (
               <div className="flex justify-center mt-[26px]">
-                <button onClick={browsing ? loadMore : undefined} className="font-sans text-sm font-semibold text-jb-ink bg-jb-paper border border-jb-line-input rounded-full px-[26px] py-[13px] cursor-pointer hover:bg-[#f4efe4]">Load {Math.min(remaining, 60)} more {browsing ? 'roles' : 'matches'}</button>
+                <Button variant="secondary" onClick={browsing ? loadMore : undefined} style={{ borderRadius: 999 }}>
+                  Load {Math.min(remaining, 60)} more {browsing ? 'roles' : 'matches'}
+                </Button>
               </div>
             )}
           </div>
@@ -620,16 +617,17 @@ const decodeAndSanitize = (html) => {
   return s;
 };
 
-// Arbitrary-variant classes that style the sanitized job-description HTML — the
-// Tailwind replacement for the old `.jb-jd` styled-jsx block. The injected
-// markup can't carry utility classes, so we target its elements here.
+// Arbitrary-variant classes that style the sanitized job-description HTML —
+// layout only. Color for links/bold text is applied via the scoped
+// `<style jsx>` block below (Tailwind arbitrary-variant selectors can't
+// consume CSS custom properties directly).
 const JD_PROSE =
-  'text-sm leading-[1.7] text-[#2a2820] ' +
-  '[&_h1]:text-[15px] [&_h1]:font-bold [&_h1]:mt-[18px] [&_h1]:mb-2 [&_h1]:text-jb-ink ' +
-  '[&_h2]:text-[15px] [&_h2]:font-bold [&_h2]:mt-[18px] [&_h2]:mb-2 [&_h2]:text-jb-ink ' +
-  '[&_h3]:text-[15px] [&_h3]:font-bold [&_h3]:mt-[18px] [&_h3]:mb-2 [&_h3]:text-jb-ink ' +
+  'text-sm leading-[1.7] jd-prose ' +
+  '[&_h1]:text-[15px] [&_h1]:font-bold [&_h1]:mt-[18px] [&_h1]:mb-2 ' +
+  '[&_h2]:text-[15px] [&_h2]:font-bold [&_h2]:mt-[18px] [&_h2]:mb-2 ' +
+  '[&_h3]:text-[15px] [&_h3]:font-bold [&_h3]:mt-[18px] [&_h3]:mb-2 ' +
   '[&_p]:mb-3 [&_ul]:mb-3.5 [&_ul]:pl-5 [&_ol]:mb-3.5 [&_ol]:pl-5 [&_li]:mb-1.5 ' +
-  '[&_a]:text-jb-green-text [&_b]:text-jb-ink [&_strong]:text-jb-ink [&_img]:max-w-full';
+  '[&_img]:max-w-full';
 
 function JobDetailModal({ job, saved, onToggleSave, onClose }) {
   const [full, setFull] = useState(null);
@@ -659,43 +657,48 @@ function JobDetailModal({ job, saved, onToggleSave, onClose }) {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[90] bg-[rgba(27,26,22,0.45)] backdrop-blur-[2px] flex justify-end"
+      className="fixed inset-0 z-[90] backdrop-blur-[2px] flex justify-end"
+      style={{ background: 'rgba(27,26,22,0.45)' }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-[720px] max-w-[94vw] h-screen bg-jb-cream border-l border-jb-line flex flex-col"
+        className="w-[720px] max-w-[94vw] h-screen flex flex-col"
+        style={{ background: 'var(--jb-a-card)', borderLeft: '1px solid var(--jb-a-line)' }}
       >
         {/* header */}
-        <div className="flex items-start gap-3.5 px-6 py-5 border-b border-jb-line">
-          <CompanyAvatar logoUrl={job.logoUrl} initials={job.logo} bg={job.bg} fg={job.fg} />
+        <div className="flex items-start gap-3.5 px-6 py-5" style={{ borderBottom: '1px solid var(--jb-a-line)' }}>
+          <CompanyAvatar logoUrl={job.logoUrl} initials={job.logo} hue={hueForLabel(job.company)} />
           <div className="flex-1 min-w-0">
             <h2 className="text-xl font-bold mb-1 leading-[1.2]">{job.role}</h2>
-            <div className="text-[13.5px] text-jb-ink-muted">
-              <span className="font-semibold text-jb-ink">{job.company}</span>
+            <div className="text-[13.5px]" style={{ color: 'var(--jb-a-ink-2)' }}>
+              <span className="font-semibold" style={{ color: 'var(--jb-a-ink)' }}>{job.company}</span>
               {job.location && <> · {job.location}</>}
               {job.type && <> · {job.type}</>}
             </div>
             {job.eligibility && (
               <div className="flex items-center gap-[9px] mt-2 flex-wrap">
                 <EligBadge status={job.eligibility.status} label={job.eligibility.label} />
-                <span className="text-[12.5px] text-[#6b655a]">{job.eligibility.geographyExplanation}</span>
+                <span className="text-[12.5px]" style={{ color: 'var(--jb-a-ink-2)' }}>{job.eligibility.geographyExplanation}</span>
               </div>
             )}
           </div>
-          <button onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-lg border border-[#e0d8c7] bg-jb-paper cursor-pointer text-[15px] text-[#6b655a] flex-shrink-0">✕</button>
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="w-8 h-8 rounded-lg cursor-pointer text-[15px] flex-shrink-0"
+            style={{ border: '1px solid var(--jb-a-line-strong)', background: 'var(--jb-a-card)', color: 'var(--jb-a-ink-2)' }}
+          >
+            ✕
+          </button>
         </div>
 
         {/* eligibility reasons */}
         {job.eligibility?.reasons?.length > 0 && (
           <div className="flex flex-wrap gap-2 px-6 pt-3.5">
             {job.eligibility.reasons.map((r, i) => (
-              <span
-                key={i}
-                title={r.code}
-                className={`text-[11.5px] px-2.5 py-1 rounded-full ${r.severity === 'hard' ? 'bg-[#FBEDE4] text-[#9B4A2F]' : r.severity === 'soft' ? 'bg-jb-amber-tint text-[#B26A29]' : 'bg-[#EFEAE0] text-[#6b655a]'}`}
-              >
+              <Badge key={i} tone={r.severity === 'hard' ? 'danger' : r.severity === 'soft' ? 'warn' : 'neutral'} title={r.code}>
                 {r.message}
-              </span>
+              </Badge>
             ))}
           </div>
         )}
@@ -705,29 +708,29 @@ function JobDetailModal({ job, saved, onToggleSave, onClose }) {
           {job.tags?.length > 0 && (
             <div className="flex gap-[7px] flex-wrap mb-5">
               {job.tags.map((t, i) => (
-                <span key={i} className="text-xs font-medium text-jb-ink-muted bg-[#f4efe4] rounded-[7px] px-2.5 py-[5px]">{t}</span>
+                <Badge key={i} tone="neutral">{t}</Badge>
               ))}
             </div>
           )}
           {job.match && (
-            <div className="mb-[22px] p-4 rounded-[14px] border border-jb-line bg-jb-paper">
+            <div className="mb-[22px] p-4" style={{ borderRadius: 14, border: '1px solid var(--jb-a-line)', background: 'var(--jb-a-card)' }}>
               <div className={`flex items-baseline gap-2.5 ${job.matchedSkills?.length || job.missingSkills?.length ? 'mb-3' : ''}`}>
-                <span className="font-mono text-[22px] font-semibold text-jb-green-text leading-none">{job.match}</span>
+                <span className="font-mono text-[22px] font-semibold leading-none" style={{ color: 'var(--jb-a-accent-2)' }}>{job.match}</span>
                 <span className="text-[15px] font-bold">{job.matchLabel || 'Match'}</span>
               </div>
               {job.matchedSkills?.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 items-center mb-2">
-                  <span className="text-[11.5px] text-jb-ink-subtle mr-1">Your skills:</span>
+                  <span className="text-[11.5px] mr-1" style={{ color: 'var(--jb-a-ink-muted)' }}>Your skills:</span>
                   {job.matchedSkills.map((s, i) => (
-                    <span key={i} className="text-xs font-semibold text-jb-green-text bg-jb-green-tint rounded-md px-[9px] py-[3px]">✓ {s}</span>
+                    <Badge key={i} tone="success">✓ {s}</Badge>
                   ))}
                 </div>
               )}
               {job.missingSkills?.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 items-center mb-3">
-                  <span className="text-[11.5px] text-jb-ink-subtle mr-1">Not in profile:</span>
+                  <span className="text-[11.5px] mr-1" style={{ color: 'var(--jb-a-ink-muted)' }}>Not in profile:</span>
                   {job.missingSkills.map((s, i) => (
-                    <span key={i} className="text-xs text-jb-ink-subtle bg-[#f4efe4] rounded-md px-[9px] py-[3px]">{s}</span>
+                    <Badge key={i} tone="neutral">{s}</Badge>
                   ))}
                 </div>
               )}
@@ -735,12 +738,12 @@ function JobDetailModal({ job, saved, onToggleSave, onClose }) {
                 <div className="flex flex-col gap-1.5 mt-1">
                   {job.matchFactors.map((f, i) => (
                     <div key={i} className="flex items-center gap-2.5">
-                      <span className="w-32 flex-shrink-0 text-[11.5px] text-[#6b655a]">{f.label}</span>
-                      <div className="flex-1 h-[5px] rounded-full bg-jb-soft-2 overflow-hidden">
+                      <span className="w-32 flex-shrink-0 text-[11.5px]" style={{ color: 'var(--jb-a-ink-2)' }}>{f.label}</span>
+                      <div className="flex-1 h-[5px] rounded-full overflow-hidden" style={{ background: 'var(--jb-a-line)' }}>
                         {/* width is data-driven → inline */}
-                        <div className="h-full bg-jb-green" style={{ width: `${Math.round((f.value || 0) * 100)}%` }} />
+                        <div className="h-full" style={{ width: `${Math.round((f.value || 0) * 100)}%`, background: 'var(--jb-a-accent-2)' }} />
                       </div>
-                      <span className="w-8 text-right font-mono text-[11px] text-[#b7ae9c]">{Math.round((f.weight || 0) * 100)}%</span>
+                      <span className="w-8 text-right font-mono text-[11px]" style={{ color: 'var(--jb-a-ink-muted)' }}>{Math.round((f.weight || 0) * 100)}%</span>
                     </div>
                   ))}
                 </div>
@@ -748,7 +751,7 @@ function JobDetailModal({ job, saved, onToggleSave, onClose }) {
             </div>
           )}
 
-          <div className="font-mono text-[11px] tracking-[0.1em] uppercase text-jb-ink-faint mb-3">
+          <div className="font-mono text-[11px] tracking-[0.1em] uppercase mb-3" style={{ color: 'var(--jb-a-ink-muted)' }}>
             Job description
           </div>
           {loading ? (
@@ -756,25 +759,40 @@ function JobDetailModal({ job, saved, onToggleSave, onClose }) {
           ) : err ? (
             <ErrorState error={err} />
           ) : description ? (
-            <div className={JD_PROSE} dangerouslySetInnerHTML={{ __html: decodeAndSanitize(description) }} />
+            <div className={JD_PROSE} style={{ color: 'var(--jb-a-ink-2)' }} dangerouslySetInnerHTML={{ __html: decodeAndSanitize(description) }} />
           ) : (
             <EmptyState title="No description provided" hint="Open the original posting to read the full details." />
           )}
+          <style jsx>{`
+            .jd-prose :global(a) { color: var(--jb-a-accent); }
+            .jd-prose :global(b), .jd-prose :global(strong) { color: var(--jb-a-ink); }
+          `}</style>
         </div>
 
         {/* footer actions */}
-        <div className="flex gap-2.5 px-6 py-3.5 border-t border-jb-line bg-jb-cream">
+        <div className="flex gap-2.5 px-6 py-3.5" style={{ borderTop: '1px solid var(--jb-a-line)', background: 'var(--jb-a-card)' }}>
           <button
             onClick={onToggleSave}
             title={saved ? 'Saved' : 'Save'}
             aria-label={saved ? 'Saved' : 'Save'}
-            className={`w-11 h-11 rounded-xl cursor-pointer text-[17px] ${saved ? 'border border-jb-green bg-jb-green-tint text-jb-green-text' : 'border border-jb-line-3 bg-jb-paper text-jb-ink-subtle'}`}
+            className="w-11 h-11 rounded-xl cursor-pointer text-[17px]"
+            style={{
+              border: `1px solid ${saved ? 'var(--jb-a-tint-line)' : 'var(--jb-a-line-strong)'}`,
+              background: saved ? 'var(--jb-a-tint)' : 'var(--jb-a-card)',
+              color: saved ? 'var(--jb-a-accent-2)' : 'var(--jb-a-ink-muted)',
+            }}
           >
             {saved ? '♥' : '♡'}
           </button>
           <div className="flex-1" />
           {applyUrl && (
-            <a href={applyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 bg-jb-ink text-jb-cream text-[14.5px] font-bold px-[26px] py-[13px] rounded-xl no-underline">
+            <a
+              href={applyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 text-[14.5px] font-bold px-[26px] py-[13px] rounded-xl no-underline"
+              style={{ background: 'var(--jb-a-accent)', color: 'var(--jb-a-accent-ink)', boxShadow: 'var(--jb-a-shadow-accent)' }}
+            >
               Apply on {job.source || 'company site'} →
             </a>
           )}
@@ -785,17 +803,28 @@ function JobDetailModal({ job, saved, onToggleSave, onClose }) {
 }
 
 /* --------------------------------------------------------- components --- */
-function CompanyAvatar({ logoUrl, initials, bg, fg }) {
+const AVATAR_HUE_STYLE = {
+  blue: { background: 'var(--jb-a-avatar-blue-bg)', color: 'var(--jb-a-avatar-blue-ink)' },
+  coral: { background: 'var(--jb-a-avatar-coral-bg)', color: 'var(--jb-a-avatar-coral-ink)' },
+  violet: { background: 'var(--jb-a-avatar-violet-bg)', color: 'var(--jb-a-avatar-violet-ink)' },
+};
+
+function CompanyAvatar({ logoUrl, initials, hue }) {
   const [ok, setOk] = useState(!!logoUrl);
-  // bg/fg are per-company data → inline; the frame is static.
+  const hueStyle = AVATAR_HUE_STYLE[hue] || AVATAR_HUE_STYLE.blue;
   return (
     <span
-      className="w-[52px] h-[52px] flex-shrink-0 rounded-[13px] overflow-hidden flex items-center justify-center font-bold text-[17px] border border-[#eee7d9]"
-      style={{ background: ok ? '#FFFFFF' : bg, color: fg }}
+      style={{
+        width: 52, height: 52, flexShrink: 0, borderRadius: 13, overflow: 'hidden',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 17,
+        border: '1px solid var(--jb-a-line)',
+        background: ok ? 'var(--jb-a-card)' : hueStyle.background,
+        color: hueStyle.color,
+      }}
     >
       {ok ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={logoUrl} alt="" onError={() => setOk(false)} className="w-full h-full object-contain p-[7px]" />
+        <img src={logoUrl} alt="" onError={() => setOk(false)} style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 7 }} />
       ) : (
         initials
       )}
@@ -806,10 +835,10 @@ function CompanyAvatar({ logoUrl, initials, bg, fg }) {
 function EligBadge({ status, label }) {
   const ok = status === 'ELIGIBLE';
   return (
-    <span className={`text-[11px] font-bold px-[9px] py-[3px] rounded-full ${ok ? 'bg-jb-green-tint text-jb-green-text' : 'bg-jb-amber-tint text-[#B26A29]'}`}>
+    <Badge tone={ok ? 'success' : 'warn'} style={{ fontWeight: 700 }}>
       {ok ? '✓ ' : '◑ '}
       {label}
-    </span>
+    </Badge>
   );
 }
 
@@ -818,7 +847,13 @@ function FilterChip({ label, active, onClick }) {
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-[7px] font-sans text-[13.5px] font-semibold rounded-full px-[15px] py-2 cursor-pointer ${active ? 'text-jb-green-ink bg-jb-green border border-jb-green' : 'text-jb-ink-heading bg-jb-paper border border-jb-line-3'}`}
+      style={{
+        display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13.5, fontWeight: 600,
+        borderRadius: 999, padding: '8px 15px', cursor: 'pointer',
+        color: active ? 'var(--jb-a-accent-ink)' : 'var(--jb-a-ink)',
+        background: active ? 'var(--jb-a-accent)' : 'var(--jb-a-card)',
+        border: `1px solid ${active ? 'var(--jb-a-accent)' : 'var(--jb-a-line-strong)'}`,
+      }}
     >
       {label}
     </button>
@@ -840,19 +875,26 @@ function FilterDropdown({ label, value, options, onSelect }) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className={`inline-flex items-center gap-[7px] font-sans text-[13.5px] font-semibold rounded-full px-[15px] py-2 cursor-pointer ${active ? 'text-jb-green-text bg-jb-green-tint border border-jb-green' : 'text-jb-ink-heading bg-jb-paper border border-jb-line-3'}`}
+        style={{
+          display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13.5, fontWeight: 600,
+          borderRadius: 999, padding: '8px 15px', cursor: 'pointer',
+          color: active ? 'var(--jb-a-blue-ink)' : 'var(--jb-a-ink)',
+          background: active ? 'var(--jb-a-blue-tint)' : 'var(--jb-a-card)',
+          border: `1px solid ${active ? 'var(--jb-a-blue-line)' : 'var(--jb-a-line-strong)'}`,
+        }}
       >
         {selLabel}
-        <span className="text-[11px] text-jb-ink-faint">▼</span>
+        <span style={{ fontSize: 11, color: 'var(--jb-a-ink-muted)' }}>▼</span>
       </button>
       {open && (
-        <div className="absolute top-[42px] left-0 z-30 min-w-[190px] bg-jb-paper border border-jb-line rounded-xl shadow-[0_18px_40px_-20px_rgba(27,26,22,0.4)] p-1.5">
+        <div className="absolute top-[42px] left-0 z-30 min-w-[190px] p-1.5" style={{ background: 'var(--jb-a-card)', border: '1px solid var(--jb-a-line)', borderRadius: 12, boxShadow: 'var(--jb-a-shadow-card)' }}>
           {options.map((o) => (
             <button
               key={o.key}
               type="button"
               onClick={() => { onSelect(o.key); setOpen(false); }}
-              className={`block w-full text-left px-2.5 py-2 rounded-lg border-none cursor-pointer font-sans text-[13px] ${value === o.key ? 'bg-jb-green-tint text-jb-green-text' : 'bg-transparent text-[#2a2820]'}`}
+              className="block w-full text-left px-2.5 py-2 rounded-lg border-none cursor-pointer font-sans text-[13px]"
+              style={value === o.key ? { background: 'var(--jb-a-blue-tint)', color: 'var(--jb-a-blue-ink)' } : { background: 'transparent', color: 'var(--jb-a-ink)' }}
             >
               {o.label}
             </button>
@@ -861,7 +903,8 @@ function FilterDropdown({ label, value, options, onSelect }) {
             <button
               type="button"
               onClick={() => { onSelect(value); setOpen(false); }}
-              className="block w-full text-left px-2.5 py-2 mt-1 border-none border-t border-[#f1ebdf] bg-transparent cursor-pointer font-sans text-[12.5px] text-jb-ink-subtle"
+              className="block w-full text-left px-2.5 py-2 mt-1 border-none cursor-pointer font-sans text-[12.5px]"
+              style={{ borderTop: '1px solid var(--jb-a-line)', background: 'transparent', color: 'var(--jb-a-ink-muted)' }}
             >
               Clear
             </button>
@@ -874,28 +917,28 @@ function FilterDropdown({ label, value, options, onSelect }) {
 
 /* ----------------------------------------------------------- skeleton --- */
 function SkeletonCard() {
-  const bar = 'bg-[linear-gradient(90deg,#F1EBDD_25%,#F7F2E7_37%,#F1EBDD_63%)] bg-[length:480px_100%] animate-jb-shimmer rounded-[7px]';
+  const barStyle = { background: 'linear-gradient(90deg, var(--jb-a-control) 25%, var(--jb-a-card) 37%, var(--jb-a-control) 63%)', backgroundSize: '480px 100%' };
   return (
-    <div className={CARD}>
+    <Card style={{ padding: 22 }}>
       <div className="flex items-start gap-4">
-        <span className={`w-[52px] h-[52px] flex-shrink-0 rounded-[13px] ${bar}`} />
+        <span className="w-[52px] h-[52px] flex-shrink-0 rounded-[13px] animate-jb-shimmer" style={barStyle} />
         <div className="flex-1 min-w-0">
-          <div className={`w-[220px] h-[18px] mb-2.5 ${bar}`} />
-          <div className={`w-[300px] h-[13px] mb-4 ${bar}`} />
+          <div className="w-[220px] h-[18px] mb-2.5 rounded-[7px] animate-jb-shimmer" style={barStyle} />
+          <div className="w-[300px] h-[13px] mb-4 rounded-[7px] animate-jb-shimmer" style={barStyle} />
           <div className="flex gap-[7px]">
-            <span className={`w-[78px] h-[26px] ${bar}`} />
-            <span className={`w-16 h-[26px] ${bar}`} />
-            <span className={`w-[70px] h-[26px] ${bar}`} />
+            <span className="w-[78px] h-[26px] rounded-[7px] animate-jb-shimmer" style={barStyle} />
+            <span className="w-16 h-[26px] rounded-[7px] animate-jb-shimmer" style={barStyle} />
+            <span className="w-[70px] h-[26px] rounded-[7px] animate-jb-shimmer" style={barStyle} />
           </div>
         </div>
         <div className="flex-shrink-0 flex flex-col items-end gap-3.5">
-          <div className={`w-12 h-7 ${bar}`} />
+          <div className="w-12 h-7 rounded-[7px] animate-jb-shimmer" style={barStyle} />
           <div className="flex gap-2">
-            <span className={`w-10 h-10 ${bar}`} />
-            <span className={`w-[82px] h-10 ${bar}`} />
+            <span className="w-10 h-10 rounded-[7px] animate-jb-shimmer" style={barStyle} />
+            <span className="w-[82px] h-10 rounded-[7px] animate-jb-shimmer" style={barStyle} />
           </div>
         </div>
       </div>
-    </div>
+    </Card>
   );
 }
