@@ -8,6 +8,7 @@ import { appRoute } from '@/components/app/appRoutes';
 import Logo from '@/components/brand/Logo';
 import { API_URL } from '@/config/api';
 import { useAuth } from '@/context/AuthContext';
+import Button from '@/components/app/ui/Button';
 
 export default function AppLogin() {
   const router = useRouter();
@@ -23,10 +24,7 @@ export default function AppLogin() {
   // (/app/login?as=employer). Copy + accent adapt; the flow is otherwise
   // identical and the post-login redirect stays role-aware.
   const asEmployer = router.query.as === 'employer';
-  // Accent is one of two known brand colours, so we branch static Tailwind
-  // classes rather than compute a colour at runtime.
-  const accentDot = asEmployer ? 'bg-[#4263EB]' : 'bg-jb-green';
-  const accentText = asEmployer ? 'text-[#4263EB]' : 'text-jb-green';
+  const accentColor = asEmployer ? 'var(--jb-a-blue-ink)' : 'var(--jb-a-accent-2)';
   const copy = asEmployer
     ? {
         badge: 'Welcome back',
@@ -87,15 +85,8 @@ export default function AppLogin() {
     }
   };
 
-  // Shared field classes: the focus ring replaces the old styled-jsx
-  // `#jblogin input:focus` rule.
-  const fieldClass =
-    'w-full font-sans text-[15px] text-jb-ink bg-jb-paper border border-jb-line-input rounded-xl px-[15px] py-[13px] ' +
-    'placeholder:text-jb-ink-ghost transition-[box-shadow,border-color] duration-150 ' +
-    'focus:outline-none focus:border-jb-green focus:shadow-[0_0_0_3px_rgba(31,164,99,0.15)]';
-  const oauthBtnClass =
-    'flex-1 flex items-center justify-center gap-[9px] bg-jb-paper border border-jb-line-input rounded-xl p-3 ' +
-    'cursor-pointer font-sans text-sm font-semibold text-jb-ink';
+  const fieldStyle = { width: '100%', fontSize: 15, color: 'var(--jb-a-ink)', background: 'var(--jb-a-card)', border: '1px solid var(--jb-a-line-strong)', borderRadius: 12, padding: '13px 15px' };
+  const oauthBtnStyle = { background: 'var(--jb-a-card)', border: '1px solid var(--jb-a-line-strong)', color: 'var(--jb-a-ink)' };
 
   return (
     <>
@@ -103,7 +94,11 @@ export default function AppLogin() {
         <title>Log in — Jobocate</title>
       </Head>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 min-h-screen bg-jb-cream font-sans text-jb-ink">
+      <style jsx>{`
+        .jb-field:focus { outline: none; border-color: var(--jb-a-accent); box-shadow: 0 0 0 3px var(--jb-a-tint); }
+      `}</style>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 min-h-screen font-sans" style={{ background: 'var(--jb-a-stage)', color: 'var(--jb-a-ink)' }}>
         {/* FORM SIDE */}
         <div className="flex flex-col px-6 py-10 sm:px-14">
           <Link href={appRoute('Jobocate Home.dc.html')} className="flex items-center gap-[9px] no-underline">
@@ -113,27 +108,37 @@ export default function AppLogin() {
           </Link>
 
           <div className="flex-1 flex flex-col justify-center w-full max-w-[400px] mx-auto animate-rise-in">
-            <div className="inline-flex self-start items-center gap-2 border border-jb-line-input rounded-full px-[13px] py-[6px] mb-[22px]">
-              <span className={`w-1.5 h-1.5 rounded-full ${accentDot}`} />
-              <span className="font-mono text-[11px] tracking-[0.1em] uppercase text-jb-ink-muted">
+            <div className="inline-flex self-start items-center gap-2 rounded-full px-[13px] py-[6px] mb-[22px]" style={{ border: '1px solid var(--jb-a-line-strong)' }}>
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: accentColor }} />
+              <span className="font-mono text-[11px] tracking-[0.1em] uppercase" style={{ color: 'var(--jb-a-ink-muted)' }}>
                 {copy.badge}
               </span>
             </div>
 
-            <h1 className="font-display font-normal text-[46px] leading-[1.02] tracking-[-0.01em] mb-2.5">
+            <h1 className="font-display text-[46px] leading-[1.02] tracking-[-0.01em] mb-2.5" style={{ fontWeight: 700 }}>
               {copy.heading[0]}
               <br />
               {copy.heading[1]}
             </h1>
-            <p className="text-[15.5px] text-jb-ink-muted mb-[30px]">{copy.sub}</p>
+            <p className="text-[15.5px] mb-[30px]" style={{ color: 'var(--jb-a-ink-2)' }}>{copy.sub}</p>
 
             {/* OAUTH BUTTONS */}
             <div className="flex gap-[11px] mb-[22px]">
-              <button type="button" onClick={() => startOAuth('google')} className={oauthBtnClass}>
+              <button
+                type="button"
+                onClick={() => startOAuth('google')}
+                className="flex-1 flex items-center justify-center gap-[9px] rounded-xl p-3 cursor-pointer font-sans text-sm font-semibold"
+                style={oauthBtnStyle}
+              >
                 <span className="w-[18px] h-[18px] rounded-full bg-[conic-gradient(from_-45deg,#EA4335,#FBBC05,#34A853,#4285F4,#EA4335)]" />
                 Google
               </button>
-              <button type="button" onClick={() => startOAuth('linkedin')} className={oauthBtnClass}>
+              <button
+                type="button"
+                onClick={() => startOAuth('linkedin')}
+                className="flex-1 flex items-center justify-center gap-[9px] rounded-xl p-3 cursor-pointer font-sans text-sm font-semibold"
+                style={oauthBtnStyle}
+              >
                 <span className="w-[18px] h-[18px] rounded bg-[#0A66C2] text-white flex items-center justify-center font-display font-extrabold text-[11px]">
                   in
                 </span>
@@ -142,14 +147,14 @@ export default function AppLogin() {
             </div>
 
             <div className="flex items-center gap-3.5 mb-[22px]">
-              <span className="flex-1 h-px bg-jb-line-3" />
-              <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-jb-ink-ghost">
+              <span className="flex-1 h-px" style={{ background: 'var(--jb-a-line)' }} />
+              <span className="font-mono text-[11px] uppercase tracking-[0.08em]" style={{ color: 'var(--jb-a-ink-muted)' }}>
                 or with email
               </span>
-              <span className="flex-1 h-px bg-jb-line-3" />
+              <span className="flex-1 h-px" style={{ background: 'var(--jb-a-line)' }} />
             </div>
 
-            <label htmlFor="login-email" className="block text-[13px] font-semibold text-jb-ink-heading mb-[7px]">Email</label>
+            <label htmlFor="login-email" className="block text-[13px] font-semibold mb-[7px]" style={{ color: 'var(--jb-a-ink)' }}>Email</label>
             <input
               id="login-email"
               name="email"
@@ -157,12 +162,13 @@ export default function AppLogin() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className={`${fieldClass} mb-[18px]`}
+              className="jb-field mb-[18px]"
+              style={fieldStyle}
             />
 
             <div className="flex items-center justify-between mb-[7px]">
-              <label htmlFor="login-password" className="text-[13px] font-semibold text-jb-ink-heading">Password</label>
-              <a href="#" className="text-[13px] font-semibold text-jb-green-text no-underline">
+              <label htmlFor="login-password" className="text-[13px] font-semibold" style={{ color: 'var(--jb-a-ink)' }}>Password</label>
+              <a href="#" className="text-[13px] font-semibold no-underline" style={{ color: 'var(--jb-a-accent)' }}>
                 Forgot?
               </a>
             </div>
@@ -174,58 +180,57 @@ export default function AppLogin() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') handleEmailLogin(e); }}
-              className={`${fieldClass} mb-[22px]`}
+              className="jb-field mb-[22px]"
+              style={fieldStyle}
             />
 
             {error ? (
-              <div className="text-[13px] text-jb-danger bg-jb-danger-tint border border-jb-danger-line rounded-[10px] px-[13px] py-2.5 mb-3.5">
+              <div className="text-[13px] rounded-[10px] px-[13px] py-2.5 mb-3.5" style={{ color: 'var(--jb-a-danger-ink)', background: 'var(--jb-a-danger-bg)', border: '1px solid var(--jb-a-danger-line)' }}>
                 {error}
               </div>
             ) : null}
 
             {/* Primary action: email/password sign-in via AuthContext. */}
-            <button
-              type="button"
-              onClick={handleEmailLogin}
-              disabled={submitting}
-              className="flex items-center justify-center gap-[9px] w-full bg-jb-ink text-jb-cream text-base font-semibold p-[15px] rounded-full border-none cursor-pointer font-sans"
-            >
-              {submitting ? 'Signing in…' : 'Log in'} <span className="text-[18px]">→</span>
-            </button>
+            <Button onClick={handleEmailLogin} disabled={submitting} style={{ width: '100%', borderRadius: 999, fontSize: 16, padding: 15 }}>
+              {submitting ? 'Signing in…' : 'Log in'} <span style={{ fontSize: 18 }}>→</span>
+            </Button>
 
-            <p className="text-sm text-jb-ink-muted text-center mt-[26px]">
+            <p className="text-sm text-center mt-[26px]" style={{ color: 'var(--jb-a-ink-2)' }}>
               New here?{' '}
-              <Link href={copy.signupHref} className={`${accentText} font-semibold no-underline`}>
+              <Link href={copy.signupHref} className="font-semibold no-underline" style={{ color: accentColor }}>
                 Create an account
               </Link>
             </p>
           </div>
 
-          <div className="font-mono text-[11px] text-jb-ink-ghost">© 2026 Jobocate</div>
+          <div className="font-mono text-[11px]" style={{ color: 'var(--jb-a-ink-muted)' }}>© 2026 Jobocate</div>
         </div>
 
         {/* BRAND SIDE — hidden on mobile so the form gets the full width. */}
-        <div className="relative overflow-hidden bg-jb-deep p-12 hidden md:flex md:flex-col md:justify-between">
-          <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_80%_10%,rgba(31,164,99,0.32),transparent_55%),radial-gradient(circle_at_10%_100%,rgba(31,164,99,0.18),transparent_50%)]" />
+        <div className="relative overflow-hidden p-12 hidden md:flex md:flex-col md:justify-between" style={{ background: 'var(--jb-a-invert)' }}>
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{ background: 'radial-gradient(circle at 80% 10%, var(--jb-a-glow-accent), transparent 55%), radial-gradient(circle at 10% 100%, var(--jb-a-glow-accent), transparent 50%)' }}
+          />
 
-          <div className="relative font-mono text-[11px] tracking-[0.14em] uppercase text-jb-green-on-dark">
+          <div className="relative font-mono text-[11px] tracking-[0.14em] uppercase" style={{ color: 'var(--jb-a-accent-2)' }}>
             — {copy.aside}
           </div>
 
           <div className="relative">
-            <div className="bg-[#1e1c15] border border-[#2c2a22] rounded-2xl p-5 shadow-[0_30px_60px_-28px_rgba(0,0,0,0.6)] mb-6">
+            <div className="rounded-2xl p-5 shadow-[0_30px_60px_-28px_rgba(0,0,0,0.6)] mb-6" style={{ background: 'var(--jb-a-invert-panel)', border: '1px solid var(--jb-a-line)' }}>
               <div className="flex items-center justify-between mb-4">
-                <span className="text-[13px] font-bold text-[#fbf8f1]">While you were away</span>
-                <span className="font-mono text-[11px] text-jb-green-on-dark">● live</span>
+                <span className="text-[13px] font-bold" style={{ color: 'var(--jb-a-invert-ink)' }}>While you were away</span>
+                <span className="font-mono text-[11px]" style={{ color: 'var(--jb-a-accent-2)' }}>● live</span>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
-                <div className="bg-jb-deep rounded-[10px] p-[13px]">
-                  <div className="font-mono text-2xl font-semibold text-[#fbf8f1]">{copy.stat1[0]}</div>
-                  <div className="text-xs text-jb-ink-subtle">{copy.stat1[1]}</div>
+                <div className="rounded-[10px] p-[13px]" style={{ background: 'var(--jb-a-invert)' }}>
+                  <div className="font-mono text-2xl font-semibold" style={{ color: 'var(--jb-a-invert-ink)' }}>{copy.stat1[0]}</div>
+                  <div className="text-xs" style={{ color: 'var(--jb-a-invert-muted)' }}>{copy.stat1[1]}</div>
                 </div>
-                <div className="bg-jb-deep rounded-[10px] p-[13px]">
-                  <div className="font-mono text-2xl font-semibold text-jb-green-on-dark">{copy.stat2[0]}</div>
-                  <div className="text-xs text-jb-ink-subtle">{copy.stat2[1]}</div>
+                <div className="rounded-[10px] p-[13px]" style={{ background: 'var(--jb-a-invert)' }}>
+                  <div className="font-mono text-2xl font-semibold" style={{ color: 'var(--jb-a-accent-2)' }}>{copy.stat2[0]}</div>
+                  <div className="text-xs" style={{ color: 'var(--jb-a-invert-muted)' }}>{copy.stat2[1]}</div>
                 </div>
               </div>
             </div>
@@ -236,13 +241,13 @@ export default function AppLogin() {
               at Northwind" for employers. Neither person nor customer exists.
               Replaced with a factual statement of how the product behaves.
             */}
-            <p className="font-display text-[30px] leading-[1.2] text-[#f2ede2] m-0 max-w-[420px]">
+            <p className="font-display text-[30px] leading-[1.2] m-0 max-w-[420px]" style={{ color: 'var(--jb-a-invert-ink)', fontWeight: 500 }}>
               {copy.promise}
             </p>
           </div>
 
-          <div className="relative flex items-center gap-2 text-[13px] text-jb-ink-faint">
-            <span className={accentText}>✓</span>
+          <div className="relative flex items-center gap-2 text-[13px]" style={{ color: 'var(--jb-a-invert-muted)' }}>
+            <span style={{ color: accentColor }}>✓</span>
             {copy.trust}
           </div>
         </div>
