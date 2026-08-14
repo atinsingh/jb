@@ -7,6 +7,9 @@ import AppSidebar from '@/components/app/AppSidebar';
 import { appRoute } from '@/components/app/appRoutes';
 import { LoadingState, EmptyState, ErrorState } from '@/components/app/AppStates';
 import { getMyApplications } from '@/services/trackerApi';
+import PageHeader from '@/components/app/ui/PageHeader';
+import Button from '@/components/app/ui/Button';
+import Badge, { hueForLabel } from '@/components/app/ui/Badge';
 
 /* -------------------------------------------------------------------------- */
 /* Column definitions (from the design's renderVals()).                         */
@@ -16,25 +19,25 @@ const COLUMNS = [
   {
     key: 'applied',
     title: 'Applied',
-    color: '#1B1A16',
+    color: 'var(--jb-a-ink)',
     statuses: ['QUEUED', 'PENDING', 'APPLYING', 'APPLIED', 'SUBMITTED', 'AUTO_APPLIED'],
   },
   {
     key: 'review',
     title: 'In review',
-    color: '#C9622E',
+    color: 'var(--jb-a-blue)',
     statuses: ['IN_REVIEW', 'VIEWED', 'SCREENING', 'RECRUITER_SCREEN', 'UNDER_REVIEW'],
   },
   {
     key: 'interviewing',
     title: 'Interviewing',
-    color: '#1FA463',
+    color: 'var(--jb-a-status-warn)',
     statuses: ['INTERVIEW', 'INTERVIEWING', 'FINAL_ROUND', 'TECH_SCREEN', 'PHONE_SCREEN', 'ONSITE'],
   },
   {
     key: 'offers',
     title: 'Offers',
-    color: '#5BD08C',
+    color: 'var(--jb-a-accent-2)',
     statuses: ['OFFER', 'OFFERED', 'ACCEPTED', 'HIRED'],
   },
 ];
@@ -101,11 +104,9 @@ const toCard = (app, columnKey) => {
     logo: initials(company),
     company,
     role,
-    bg: offer ? '#EAF6EE' : '#F4EFE4',
-    fg: offer ? '#157A49' : '#1B1A16',
+    hue: hueForLabel(company),
     meta: offer ? '✦ Offer' : prettyStatus(app.status),
-    metaColor: offer ? '#0C2C1C' : review ? '#C9622E' : '#5A544A',
-    metaBg: offer ? '#9BE3B6' : review ? '#FBEEE5' : '#F1ECE0',
+    metaTone: offer ? 'success' : review ? 'warn' : 'neutral',
     date: offer ? (app.salary || app.offerAmount || '') : formatDate(dateRaw),
   };
 };
@@ -119,17 +120,17 @@ function SkeletonColumn({ col }) {
         <span className="w-[9px] h-[9px] rounded-full" style={{ background: col.color }} />
         <span className="text-sm font-bold">{col.title}</span>
       </div>
-      <div className="flex flex-col gap-2.5 bg-jb-soft border border-jb-line rounded-2xl p-2.5 min-h-[160px]">
+      <div style={{ background: 'var(--jb-a-control)', border: '1px solid var(--jb-a-line)', borderRadius: 16, padding: 10, display: 'flex', flexDirection: 'column', gap: 10, minHeight: 160 }}>
         {[0, 1].map((i) => (
-          <div key={i} className="bg-jb-paper border border-jb-line-2 rounded-[13px] p-3.5">
+          <div key={i} style={{ background: 'var(--jb-a-card)', border: '1px solid var(--jb-a-line)', borderRadius: 13, padding: 14 }}>
             <div className="flex items-center gap-[11px] mb-[11px]">
-              <span className="w-9 h-9 rounded-[9px] bg-[#EFE9DC] animate-jb-pulse" />
+              <span className="w-9 h-9 rounded-[9px] animate-jb-pulse" style={{ background: 'var(--jb-a-control)' }} />
               <div className="flex-1">
-                <div className="h-[11px] w-[70%] rounded-md bg-[#EFE9DC] mb-[7px] animate-jb-pulse" />
-                <div className="h-[9px] w-[45%] rounded-md bg-[#EFE9DC] animate-jb-pulse" />
+                <div className="h-[11px] w-[70%] rounded-md mb-[7px] animate-jb-pulse" style={{ background: 'var(--jb-a-control)' }} />
+                <div className="h-[9px] w-[45%] rounded-md animate-jb-pulse" style={{ background: 'var(--jb-a-control)' }} />
               </div>
             </div>
-            <div className="h-4 w-[40%] rounded-full bg-[#EFE9DC] animate-jb-pulse" />
+            <div className="h-4 w-[40%] rounded-full animate-jb-pulse" style={{ background: 'var(--jb-a-control)' }} />
           </div>
         ))}
       </div>
@@ -204,8 +205,12 @@ export default function AppTracker() {
     [filteredColumns]
   );
 
-  const viewBtn = (on) =>
-    `font-sans text-[13px] font-semibold cursor-pointer border-none rounded-full px-[15px] py-[7px] ${on ? 'text-jb-green-ink bg-jb-paper shadow-[0_1px_2px_rgba(0,0,0,0.05)]' : 'text-jb-ink-subtle bg-transparent'}`;
+  const viewBtn = (on) => ({
+    fontSize: 13, fontWeight: 600, cursor: 'pointer', border: 'none', borderRadius: 999, padding: '7px 15px',
+    color: on ? 'var(--jb-a-accent-2)' : 'var(--jb-a-ink-muted)',
+    background: on ? 'var(--jb-a-card)' : 'transparent',
+    boxShadow: on ? 'var(--jb-a-shadow-card)' : 'none',
+  });
 
   return (
     <>
@@ -213,49 +218,48 @@ export default function AppTracker() {
         <title>Application tracker — Jobocate</title>
       </Head>
 
-      <div className="flex min-h-screen bg-jb-cream font-sans text-jb-ink [&_::-webkit-scrollbar]:w-2 [&_::-webkit-scrollbar]:h-2 [&_::-webkit-scrollbar-thumb]:bg-jb-line-3 [&_::-webkit-scrollbar-thumb]:rounded-lg">
+      <div className="flex min-h-screen font-sans [&_::-webkit-scrollbar]:w-2 [&_::-webkit-scrollbar]:h-2" style={{ background: 'var(--jb-a-stage)', color: 'var(--jb-a-ink)' }}>
         <AppSidebar active="tracker" />
 
         <main className="flex-1 min-w-0 flex flex-col">
           {/* HEADER */}
-          <header className="sticky top-0 z-20 flex items-center flex-wrap gap-3 px-5 py-[15px] bg-[rgba(247,243,234,0.85)] backdrop-blur-[10px] border-b border-jb-line">
-            <div className="font-mono text-[11.5px] tracking-[0.1em] uppercase text-jb-ink-faint">Workspace / Applications</div>
+          <header className="sticky top-0 z-20 flex items-center flex-wrap gap-3 px-5 py-[15px] backdrop-blur-[10px]" style={{ background: 'color-mix(in srgb, var(--jb-a-header) 85%, transparent)', borderBottom: '1px solid var(--jb-a-line)' }}>
+            <div className="font-mono text-[11.5px] tracking-[0.1em] uppercase" style={{ color: 'var(--jb-a-ink-muted)' }}>Workspace / Applications</div>
             <div className="flex-1 min-w-[12px]" />
             {/* flexible width + minWidth:0 so the search box shrinks on narrow
                 viewports instead of forcing the header wider than the screen */}
-            <div className="flex items-center gap-[9px] bg-jb-paper border border-jb-line-3 rounded-full px-[15px] py-[9px] flex-[1_1_160px] max-w-[260px] min-w-0">
-              <span className="text-jb-ink-ghost text-sm">⌕</span>
+            <div className="flex items-center gap-[9px] rounded-full px-[15px] py-[9px] flex-[1_1_160px] max-w-[260px] min-w-0" style={{ background: 'var(--jb-a-control)', border: '1px solid var(--jb-a-line-strong)' }}>
+              <span className="text-sm" style={{ color: 'var(--jb-a-ink-muted)' }}>⌕</span>
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Filter applications…"
                 aria-label="Filter applications"
-                className="flex-1 border-none bg-transparent font-sans text-sm text-jb-ink min-w-0 focus:outline-none"
+                className="flex-1 border-none bg-transparent font-sans text-sm min-w-0 focus:outline-none"
+                style={{ color: 'var(--jb-a-ink)' }}
               />
             </div>
-            <div className="flex bg-jb-soft border border-jb-line-3 rounded-full p-[3px]">
-              <button onClick={() => setView('board')} className={viewBtn(view === 'board')}>Board</button>
-              <button onClick={() => setView('list')} className={viewBtn(view === 'list')}>List</button>
+            <div className="flex rounded-full p-[3px]" style={{ background: 'var(--jb-a-control)', border: '1px solid var(--jb-a-line-strong)' }}>
+              <button onClick={() => setView('board')} style={viewBtn(view === 'board')}>Board</button>
+              <button onClick={() => setView('list')} style={viewBtn(view === 'list')}>List</button>
             </div>
           </header>
 
           {/* TITLE */}
           <div className="px-8 pt-[30px] pb-5 w-full">
-            <div className="flex items-end justify-between gap-6 mb-0.5">
-              <div>
-                <h1 className="font-display font-normal text-[40px] leading-none tracking-[-0.01em] mb-2">Application tracker</h1>
-                <p className="text-[15.5px] text-jb-ink-muted m-0">
-                  {totalApplied} application{totalApplied === 1 ? '' : 's'} ·{' '}
-                  <span className="text-jb-green-text font-semibold">{activeConversations} active conversation{activeConversations === 1 ? '' : 's'}</span>
-                </p>
-              </div>
+            <div style={{ marginBottom: 2 }}>
+              <PageHeader title="Application tracker" level="h1" />
+              <p style={{ fontSize: 15.5, color: 'var(--jb-a-ink-muted)', margin: '10px 0 0' }}>
+                {totalApplied} application{totalApplied === 1 ? '' : 's'} ·{' '}
+                <span style={{ color: 'var(--jb-a-accent-2)', fontWeight: 600 }}>{activeConversations} active conversation{activeConversations === 1 ? '' : 's'}</span>
+              </p>
             </div>
           </div>
 
           {/* ERROR STATE */}
           {!loading && error && (
             <div className="px-8 pt-3 pb-10 w-full">
-              <div className="bg-jb-paper border border-jb-line-2 rounded-2xl">
+              <div style={{ background: 'var(--jb-a-card)', border: '1px solid var(--jb-a-line)', borderRadius: 16 }}>
                 <ErrorState error={error} onRetry={loadApplications} />
               </div>
             </div>
@@ -275,13 +279,13 @@ export default function AppTracker() {
                         <div className="flex items-center gap-[9px] px-1 pb-3.5">
                           <span className="w-[9px] h-[9px] rounded-full" style={{ background: col.color }} />
                           <span className="text-sm font-bold">{col.title}</span>
-                          <span className="font-mono text-xs text-jb-ink-subtle">{col.count ?? col.cards.length}</span>
+                          <span className="font-mono text-xs" style={{ color: 'var(--jb-a-ink-muted)' }}>{col.count ?? col.cards.length}</span>
                           <div className="flex-1" />
-                          <Link href={appRoute('App Matches.dc.html')} title="Add application" className="text-jb-ink-ghost text-[18px] leading-none no-underline">+</Link>
+                          <Link href={appRoute('App Matches.dc.html')} title="Add application" className="text-[18px] leading-none no-underline" style={{ color: 'var(--jb-a-ink-muted)' }}>+</Link>
                         </div>
-                        <div className="flex flex-col gap-2.5 bg-jb-soft border border-jb-line rounded-2xl p-2.5 min-h-[160px]">
+                        <div style={{ background: 'var(--jb-a-control)', border: '1px solid var(--jb-a-line)', borderRadius: 16, padding: 10, display: 'flex', flexDirection: 'column', gap: 10, minHeight: 160 }}>
                           {col.cards.length === 0 ? (
-                            <div className="px-3 py-[26px] text-center text-[12.5px] text-jb-ink-ghost">
+                            <div className="px-3 py-[26px] text-center text-[12.5px]" style={{ color: 'var(--jb-a-ink-muted)' }}>
                               {query ? 'No matches here' : 'Nothing yet'}
                             </div>
                           ) : (
@@ -289,18 +293,19 @@ export default function AppTracker() {
                               <Link
                                 key={c.id}
                                 href={appRoute('App Application Detail.dc.html')}
-                                className="block bg-jb-paper border border-jb-line-2 rounded-[13px] p-3.5 no-underline text-inherit transition-[border-color,transform] duration-150 hover:border-jb-line-input hover:-translate-y-px"
+                                className="block transition-[border-color,transform] duration-150 hover:-translate-y-px"
+                                style={{ background: 'var(--jb-a-card)', border: '1px solid var(--jb-a-line)', borderRadius: 13, padding: 14, boxShadow: 'var(--jb-a-shadow-card)', textDecoration: 'none', color: 'inherit' }}
                               >
                                 <div className="flex items-center gap-[11px] mb-[11px]">
-                                  <span className="w-9 h-9 flex-shrink-0 rounded-[9px] flex items-center justify-center font-bold text-[13px]" style={{ background: c.bg, color: c.fg }}>{c.logo}</span>
+                                  <Badge variant="avatar" hue={c.hue} style={{ width: 36, height: 36, borderRadius: 9, fontSize: 13 }}>{c.logo}</Badge>
                                   <div className="flex-1 min-w-0">
                                     <div className="font-semibold text-sm whitespace-nowrap overflow-hidden text-ellipsis">{c.role}</div>
-                                    <div className="text-xs text-jb-ink-subtle">{c.company}</div>
+                                    <div className="text-xs" style={{ color: 'var(--jb-a-ink-muted)' }}>{c.company}</div>
                                   </div>
                                 </div>
                                 <div className="flex items-center justify-between gap-2">
-                                  <span className="font-mono text-[11px] px-[9px] py-[3px] rounded-full" style={{ color: c.metaColor, background: c.metaBg }}>{c.meta}</span>
-                                  {c.date && <span className="text-[11.5px] text-jb-ink-ghost">{c.date}</span>}
+                                  <Badge tone={c.metaTone}>{c.meta}</Badge>
+                                  {c.date && <span className="text-[11.5px]" style={{ color: 'var(--jb-a-ink-muted)' }}>{c.date}</span>}
                                 </div>
                               </Link>
                             ))
@@ -318,36 +323,37 @@ export default function AppTracker() {
               {loading ? (
                 <div className="flex flex-col gap-2.5">
                   {[0, 1, 2, 3, 4].map((i) => (
-                    <div key={i} className="h-16 rounded-[13px] bg-jb-paper border border-jb-line-2 animate-jb-pulse" />
+                    <div key={i} className="h-16 rounded-[13px] animate-jb-pulse" style={{ background: 'var(--jb-a-card)', border: '1px solid var(--jb-a-line)' }} />
                   ))}
                 </div>
               ) : flatList.length === 0 ? (
-                <div className="px-5 py-[60px] text-center text-jb-ink-subtle">
-                  <div className="font-display text-[26px] text-jb-ink mb-2">Nothing here yet</div>
+                <div className="px-5 py-[60px] text-center" style={{ color: 'var(--jb-a-ink-muted)' }}>
+                  <div className="font-display text-[26px] mb-2" style={{ color: 'var(--jb-a-ink)' }}>Nothing here yet</div>
                   <p className="text-[14.5px] mb-5">
                     {query ? 'No applications match your filter.' : 'Applications you submit will show up in your pipeline.'}
                   </p>
-                  <Link href={appRoute('App Matches.dc.html')} className="inline-flex items-center gap-2 bg-jb-green text-jb-green-ink text-[14.5px] font-bold px-[22px] py-3 rounded-full no-underline">Browse matches →</Link>
+                  <Button href={appRoute('App Matches.dc.html')} style={{ borderRadius: 999 }}>Browse matches →</Button>
                 </div>
               ) : (
-                <div className="bg-jb-paper border border-jb-line-2 rounded-2xl overflow-hidden">
+                <div style={{ background: 'var(--jb-a-card)', border: '1px solid var(--jb-a-line)', borderRadius: 16, overflow: 'hidden' }}>
                   {flatList.map((c, i) => (
                     <Link
                       key={c.id}
                       href={appRoute('App Application Detail.dc.html')}
-                      className={`flex items-center gap-3.5 px-[18px] py-3.5 no-underline text-inherit ${i < flatList.length - 1 ? 'border-b border-jb-soft-2' : ''}`}
+                      className="flex items-center gap-3.5 px-[18px] py-3.5 no-underline text-inherit"
+                      style={i < flatList.length - 1 ? { borderBottom: '1px solid var(--jb-a-line)' } : undefined}
                     >
-                      <span className="w-[38px] h-[38px] flex-shrink-0 rounded-[9px] flex items-center justify-center font-bold text-[13px]" style={{ background: c.bg, color: c.fg }}>{c.logo}</span>
+                      <Badge variant="avatar" hue={c.hue} style={{ width: 38, height: 38, borderRadius: 9, fontSize: 13 }}>{c.logo}</Badge>
                       <div className="flex-1 min-w-0">
                         <div className="font-semibold text-[14.5px] whitespace-nowrap overflow-hidden text-ellipsis">{c.role}</div>
-                        <div className="text-[12.5px] text-jb-ink-subtle">{c.company}</div>
+                        <div className="text-[12.5px]" style={{ color: 'var(--jb-a-ink-muted)' }}>{c.company}</div>
                       </div>
-                      <span className="inline-flex items-center gap-[7px] text-[12.5px] text-jb-ink-muted">
+                      <span className="inline-flex items-center gap-[7px] text-[12.5px]" style={{ color: 'var(--jb-a-ink-muted)' }}>
                         <span className="w-2 h-2 rounded-full" style={{ background: c.columnColor }} />
                         {c.columnTitle}
                       </span>
-                      <span className="font-mono text-[11px] px-[9px] py-[3px] rounded-full" style={{ color: c.metaColor, background: c.metaBg }}>{c.meta}</span>
-                      {c.date && <span className="text-[11.5px] text-jb-ink-ghost w-16 text-right">{c.date}</span>}
+                      <Badge tone={c.metaTone}>{c.meta}</Badge>
+                      {c.date && <span className="text-[11.5px] w-16 text-right" style={{ color: 'var(--jb-a-ink-muted)' }}>{c.date}</span>}
                     </Link>
                   ))}
                 </div>
