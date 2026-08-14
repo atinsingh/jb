@@ -66,7 +66,7 @@ export default function Enterprise() {
         }
         #jb-enterprise ::selection {
           background: var(--jb-d-accent);
-          color: #f7f3ea;
+          color: var(--jb-d-ink);
         }
         @keyframes riseIn {
           from {
@@ -153,7 +153,7 @@ export default function Enterprise() {
                     alignItems: 'center',
                     gap: 9,
                     background: 'var(--jb-d-footer)',
-                    color: '#F7F3EA',
+                    color: 'var(--jb-d-ink)',
                     fontSize: 16,
                     fontWeight: 600,
                     padding: '15px 26px',
@@ -175,7 +175,7 @@ export default function Enterprise() {
                     padding: '15px 22px',
                     borderRadius: 999,
                     textDecoration: 'none',
-                    border: '1px solid #D2C9B7',
+                    border: '1px solid var(--jb-d-line-btn)',
                   }}
                 >
                   Download overview
@@ -201,7 +201,7 @@ export default function Enterprise() {
                   </span>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: 8, marginBottom: 14 }}>
-                  <div style={{ background: '#F6F1E6', borderRadius: 10, padding: 12 }}>
+                  <div style={{ background: 'var(--jb-d-glass)', borderRadius: 10, padding: 12 }}>
                     <div style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: 'var(--jb-d-ink-65)', textTransform: 'uppercase' }}>
                       Placed
                     </div>
@@ -209,13 +209,13 @@ export default function Enterprise() {
                       68%
                     </div>
                   </div>
-                  <div style={{ background: '#F6F1E6', borderRadius: 10, padding: 12 }}>
+                  <div style={{ background: 'var(--jb-d-glass)', borderRadius: 10, padding: 12 }}>
                     <div style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: 'var(--jb-d-ink-65)', textTransform: 'uppercase' }}>
                       Avg. days
                     </div>
                     <div style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 22, fontWeight: 600 }}>39</div>
                   </div>
-                  <div style={{ background: '#F6F1E6', borderRadius: 10, padding: 12 }}>
+                  <div style={{ background: 'var(--jb-d-glass)', borderRadius: 10, padding: 12 }}>
                     <div style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: 'var(--jb-d-ink-65)', textTransform: 'uppercase' }}>
                       CSAT
                     </div>
@@ -333,7 +333,7 @@ export default function Enterprise() {
         </section>
 
         {/* SECURITY BAND */}
-        <section style={{ background: 'var(--jb-d-footer)', color: '#F2EDE2' }}>
+        <section style={{ background: 'var(--jb-d-footer)', color: 'var(--jb-d-ink-85)' }}>
           <div
             style={{
               maxWidth: 1200,
@@ -365,7 +365,7 @@ export default function Enterprise() {
                   fontSize: 'clamp(26px, 5vw, 42px)',
                   lineHeight: 1.05,
                   margin: '0 0 14px',
-                  color: '#FBF8F1',
+                  color: 'var(--jb-d-ink)',
                 }}
               >
                 Security your team can sign off on
@@ -377,11 +377,11 @@ export default function Enterprise() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 12 }}>
               {COMPLIANCE.map((c) => (
-                <div key={c.tag} style={{ background: '#242219', border: '1px solid #34322A', borderRadius: 14, padding: 20 }}>
+                <div key={c.tag} style={{ background: 'var(--jb-d-panel-solid)', border: '1px solid var(--jb-d-line-card)', borderRadius: 14, padding: 20 }}>
                   <div style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 13, color: 'var(--jb-d-accent)', fontWeight: 600, marginBottom: 8 }}>
                     {c.tag}
                   </div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#FBF8F1' }}>{c.label}</div>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--jb-d-ink)' }}>{c.label}</div>
                 </div>
               ))}
             </div>
@@ -512,7 +512,7 @@ export default function Enterprise() {
                 <button
                   style={{
                     background: 'var(--jb-d-footer)',
-                    color: '#F7F3EA',
+                    color: 'var(--jb-d-ink)',
                     border: 'none',
                     borderRadius: 999,
                     padding: 14,

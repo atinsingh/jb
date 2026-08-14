@@ -67,7 +67,7 @@ export default function CustomerStories() {
         }
         #emkt ::selection {
           background: var(--jb-d-accent);
-          color: #f7f3ea;
+          color: var(--jb-d-ink);
         }
       `}</style>
 
@@ -100,11 +100,11 @@ export default function CustomerStories() {
               <span style={{ display: 'inline-block', fontFamily: 'var(--jb-font-mono)', fontSize: 11, fontWeight: 600, letterSpacing: '0.04em', color: '#7cc4ff', background: 'rgba(66,99,235,0.16)', border: '1px solid rgba(66,99,235,0.32)', padding: '3px 9px', borderRadius: 999, marginBottom: 18 }}>EMPLOYER · FEATURED</span>
               <div style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 'clamp(28px, 6vw, 60px)', fontWeight: 600, color: 'var(--jb-d-accent)', lineHeight: 1 }}>40%</div>
               <div style={{ fontSize: 16, color: 'var(--jb-d-ink-65)', margin: '6px 0 20px' }}>faster time-to-hire in the first quarter</div>
-              <p style={{ fontFamily: 'var(--jb-font-display)', fontSize: 24, lineHeight: 1.3, color: '#F2EDE2', margin: '0 0 24px' }}>&quot;Autopilot does the screening we never had time for. We hired a full design team without adding a recruiter.&quot;</p>
+              <p style={{ fontFamily: 'var(--jb-font-display)', fontSize: 24, lineHeight: 1.3, color: 'var(--jb-d-ink)', margin: '0 0 24px' }}>&quot;Autopilot does the screening we never had time for. We hired a full design team without adding a recruiter.&quot;</p>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <span style={{ width: 40, height: 40, borderRadius: '50%', background: '#7cc4ff', color: 'var(--jb-d-panel)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13 }}>DW</span>
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#FBF8F1' }}>Dana Whitfield</div>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--jb-d-ink)' }}>Dana Whitfield</div>
                   <div style={{ fontSize: 12.5, color: 'var(--jb-d-ink-55)' }}>Senior Recruiter, Stripe</div>
                 </div>
               </div>

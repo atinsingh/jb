@@ -44,8 +44,8 @@ const MATRIX_RAW = [
 ];
 
 const ROI = [
-  { label: 'Screening hours saved / mo', value: '92 hrs', color: '#FBF8F1' },
-  { label: 'Loaded recruiter cost', value: '−$13,800', color: '#FBF8F1' },
+  { label: 'Screening hours saved / mo', value: '92 hrs', color: 'var(--jb-d-ink)' },
+  { label: 'Loaded recruiter cost', value: '−$13,800', color: 'var(--jb-d-ink)' },
   { label: 'Scale plan', value: '+$549', color: 'var(--jb-d-ink-55)' },
 ];
 
@@ -64,14 +64,14 @@ function mkCells(vals) {
   return vals.map((v) => ({
     value: v,
     weight: v === '✓' ? 700 : 600,
-    color: v === '—' ? '#C9BFAC' : v === '✓' ? 'var(--jb-d-accent)' : 'var(--jb-d-ink)',
+    color: v === '—' ? 'var(--jb-d-ink-45)' : v === '✓' ? 'var(--jb-d-accent)' : 'var(--jb-d-ink)',
   }));
 }
 
 const MATRIX = MATRIX_RAW.map((r, i, arr) => ({
   label: r.label,
   cells: mkCells(r.vals),
-  divider: i < arr.length - 1 ? '#F2ECE0' : 'transparent',
+  divider: i < arr.length - 1 ? 'var(--jb-d-line-card)' : 'transparent',
 }));
 
 export default function EmployerPricing() {
@@ -89,7 +89,7 @@ export default function EmployerPricing() {
       border: t.popular ? '2px solid #7cc4ff' : '1px solid var(--jb-d-line-card)',
       shadow: t.popular ? '0 30px 60px -34px rgba(66,99,235,0.5)' : 'none',
       badgeShow: t.popular ? 'block' : 'none',
-      fg: dark ? '#FBF8F1' : 'var(--jb-d-ink)',
+      fg: 'var(--jb-d-ink)',
       muted: dark ? 'var(--jb-d-ink-55)' : 'var(--jb-d-ink-65)',
       hasPrice: !t.custom,
       noPrice: !!t.custom,
@@ -104,7 +104,7 @@ export default function EmployerPricing() {
       ctaBorder: 'none',
       includesLabel: t.key === 'starter' ? 'Includes' : 'Everything before, plus',
       check: dark ? 'var(--jb-d-accent)' : 'var(--jb-d-accent)',
-      featColor: dark ? '#D7D2C6' : 'var(--jb-d-ink-85)',
+      featColor: dark ? 'var(--jb-d-ink-70)' : 'var(--jb-d-ink-85)',
       features: t.features,
     };
   });
@@ -203,7 +203,7 @@ export default function EmployerPricing() {
         <section style={{ maxWidth: 1100, margin: '0 auto', padding: '40px 32px' }}>
           <h2 style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 400, fontSize: 'clamp(26px, 5vw, 34px)', lineHeight: 1.06, textAlign: 'center', margin: '0 0 28px' }}>Compare every plan</h2>
           <div style={{ background: 'var(--jb-d-panel)', border: '1px solid var(--jb-d-line-card)', borderRadius: 18, overflow: 'hidden' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr 1fr 1fr 1fr', gap: 10, padding: '16px 22px', background: 'var(--jb-d-glass)', borderBottom: '1px solid #F2ECE0' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr 1fr 1fr 1fr', gap: 10, padding: '16px 22px', background: 'var(--jb-d-glass)', borderBottom: '1px solid var(--jb-d-line-card)' }}>
               <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--jb-d-ink-55)' }}>Feature</span>
               {MATRIX_COLS.map((c) => (
                 <span key={c.label} style={{ textAlign: 'center', fontSize: 13, fontWeight: 700, color: c.color }}>{c.label}</span>
@@ -225,11 +225,11 @@ export default function EmployerPricing() {
           <div style={{ background: 'var(--jb-d-footer)', borderRadius: 24, padding: 44, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 40, alignItems: 'center' }}>
             <div>
               <div style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--jb-d-accent)', marginBottom: 12 }}>ROI calculator</div>
-              <h2 style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 400, fontSize: 'clamp(26px, 5vw, 34px)', lineHeight: 1.08, color: '#FBF8F1', margin: '0 0 12px' }}>See what you’d save.</h2>
+              <h2 style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 400, fontSize: 'clamp(26px, 5vw, 34px)', lineHeight: 1.08, color: 'var(--jb-d-ink)', margin: '0 0 12px' }}>See what you’d save.</h2>
               <p style={{ fontSize: 15, lineHeight: 1.55, color: 'var(--jb-d-ink-65)', margin: '0 0 22px' }}>Screening one hire runs about 23 hours. Hand that to Autopilot and Scale pays for itself in the first month.</p>
               <Link href={demoHref} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#7cc4ff', color: 'var(--jb-d-panel)', fontSize: 15, fontWeight: 700, padding: '13px 22px', borderRadius: 999, textDecoration: 'none' }}>Get your custom ROI →</Link>
             </div>
-            <div style={{ background: '#1E1C15', border: '1px solid #2C2A22', borderRadius: 16, padding: 24 }}>
+            <div style={{ background: 'var(--jb-d-panel-solid)', border: '1px solid var(--jb-d-line-card)', borderRadius: 16, padding: 24 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {ROI.map((r) => (
                   <div key={r.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -237,9 +237,9 @@ export default function EmployerPricing() {
                     <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 18, fontWeight: 600, color: r.color }}>{r.value}</span>
                   </div>
                 ))}
-                <div style={{ height: 1, background: '#2C2A22' }} />
+                <div style={{ height: 1, background: 'var(--jb-d-line-card)' }} />
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                  <span style={{ fontSize: 14, fontWeight: 700, color: '#FBF8F1' }}>Net monthly saving</span>
+                  <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--jb-d-ink)' }}>Net monthly saving</span>
                   <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 22, fontWeight: 600, color: 'var(--jb-d-accent)' }}>$14,200</span>
                 </div>
               </div>

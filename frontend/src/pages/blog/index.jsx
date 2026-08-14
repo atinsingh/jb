@@ -62,7 +62,7 @@ export default function JobocateBlog() {
         }
         #emkt ::selection {
           background: var(--jb-d-accent);
-          color: #f7f3ea;
+          color: var(--jb-d-ink);
         }
         #emkt .blog-card {
           transition: border-color 0.2s ease, transform 0.2s ease;
@@ -101,7 +101,7 @@ export default function JobocateBlog() {
                     fontWeight: 600,
                     color: on ? 'var(--jb-d-bg)' : 'var(--jb-d-ink-85)',
                     background: on ? 'var(--jb-d-accent)' : 'var(--jb-d-panel)',
-                    border: `1px solid ${on ? '#1FA463' : '#E1D9C9'}`,
+                    border: `1px solid ${on ? '#1FA463' : 'var(--jb-d-line-card)'}`,
                     borderRadius: 999,
                     padding: '8px 15px',
                     cursor: 'pointer',
@@ -171,12 +171,12 @@ export default function JobocateBlog() {
         {/* NEWSLETTER */}
         <section style={{ maxWidth: 1140, margin: '0 auto', padding: '0 32px 72px' }}>
           <div style={{ background: 'var(--jb-d-footer)', borderRadius: 24, padding: 48, textAlign: 'center' }}>
-            <h2 style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 400, fontSize: 'clamp(26px, 5vw, 34px)', lineHeight: 1.08, color: '#FBF8F1', margin: '0 0 10px' }}>One useful job-search email a week.</h2>
+            <h2 style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 400, fontSize: 'clamp(26px, 5vw, 34px)', lineHeight: 1.08, color: 'var(--jb-d-ink)', margin: '0 0 10px' }}>One useful job-search email a week.</h2>
             <p style={{ fontSize: 15, color: 'var(--jb-d-ink-65)', margin: '0 auto 24px', maxWidth: 420 }}>One practical read each week — résumés, interviews, and matching. No spam, unsubscribe anytime.</p>
             <div style={{ display: 'flex', gap: 10, maxWidth: 420, margin: '0 auto' }}>
               <input
                 placeholder="you@email.com"
-                style={{ flex: 1, minWidth: 0, background: '#0E0D09', border: '1px solid #2C2A22', borderRadius: 999, padding: '13px 18px', color: '#F2EDE2', fontFamily: 'inherit', fontSize: 14 }}
+                style={{ flex: 1, minWidth: 0, background: 'var(--jb-d-bg)', border: '1px solid var(--jb-d-line-card)', borderRadius: 999, padding: '13px 18px', color: 'var(--jb-d-ink)', fontFamily: 'inherit', fontSize: 14 }}
               />
               <button style={{ background: 'var(--jb-d-accent)', color: 'var(--jb-d-bg)', border: 'none', borderRadius: 999, padding: '0 24px', fontFamily: 'inherit', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>Subscribe</button>
             </div>

@@ -129,7 +129,7 @@ export default function AutoApplyPage() {
         }
         #jbaa ::selection {
           background: var(--jb-d-accent);
-          color: #f7f3ea;
+          color: var(--jb-d-ink);
         }
         html {
           scroll-behavior: smooth;
@@ -181,10 +181,10 @@ export default function AutoApplyPage() {
                 Set your targets once. Jobocate applies to verified roles on real company career pages — tailored to each one, and never sent without your approval.
               </p>
               <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', marginBottom: 24 }}>
-                <Link href={appRoute('App Dashboard.dc.html')} style={{ display: 'inline-flex', alignItems: 'center', gap: 9, background: 'var(--jb-d-footer)', color: '#F7F3EA', fontSize: 16, fontWeight: 600, padding: '15px 26px', borderRadius: 999, textDecoration: 'none' }}>
+                <Link href={appRoute('App Dashboard.dc.html')} style={{ display: 'inline-flex', alignItems: 'center', gap: 9, background: 'var(--jb-d-footer)', color: 'var(--jb-d-ink)', fontSize: 16, fontWeight: 600, padding: '15px 26px', borderRadius: 999, textDecoration: 'none' }}>
                   Start free <span style={{ fontSize: 18 }}>→</span>
                 </Link>
-                <a href="#" style={{ display: 'inline-flex', alignItems: 'center', gap: 9, color: 'var(--jb-d-ink)', fontSize: 16, fontWeight: 600, padding: '15px 22px', borderRadius: 999, textDecoration: 'none', border: '1px solid #D2C9B7' }}>Book a demo</a>
+                <a href="#" style={{ display: 'inline-flex', alignItems: 'center', gap: 9, color: 'var(--jb-d-ink)', fontSize: 16, fontWeight: 600, padding: '15px 22px', borderRadius: 999, textDecoration: 'none', border: '1px solid var(--jb-d-line-btn)' }}>Book a demo</a>
               </div>
               <div style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 12, color: 'var(--jb-d-ink-65)' }}>
                 ● Applies only to <b style={{ color: 'var(--jb-d-accent)' }}>verified</b> employer career pages — nothing sent without your go-ahead
@@ -197,15 +197,15 @@ export default function AutoApplyPage() {
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                     <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#5BD08C', boxShadow: '0 0 0 4px rgba(91,208,140,0.18)' }} />
-                    <span style={{ fontWeight: 700, fontSize: 14, color: '#FBF8F1' }}>Auto-Apply run</span>
+                    <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--jb-d-ink)' }}>Auto-Apply run</span>
                   </div>
                   <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: 'var(--jb-d-accent)' }}>LIVE · {sent}/8 sent</span>
                 </div>
                 {queue.map((q) => (
-                  <div key={q.tag} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 12px', background: '#1F1D16', border: '1px solid #2C2A22', borderRadius: 11, marginBottom: 7 }}>
-                    <span style={{ width: 30, height: 30, borderRadius: 8, background: '#2C2A22', color: '#D7D0C4', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--jb-font-mono)', fontSize: 11, fontWeight: 600, flexShrink: 0 }}>{q.tag}</span>
+                  <div key={q.tag} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 12px', background: 'var(--jb-d-panel-solid)', border: '1px solid var(--jb-d-line-card)', borderRadius: 11, marginBottom: 7 }}>
+                    <span style={{ width: 30, height: 30, borderRadius: 8, background: 'var(--jb-d-glass)', color: 'var(--jb-d-ink-70)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--jb-font-mono)', fontSize: 11, fontWeight: 600, flexShrink: 0 }}>{q.tag}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: '#F2EDE2', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{q.role}</div>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--jb-d-ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{q.role}</div>
                       <div style={{ fontSize: 11, color: 'var(--jb-d-ink-65)' }}>{q.company} · verified ATS</div>
                     </div>
                     <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, fontWeight: 600, color: q.color, flexShrink: 0 }}>{q.status}</span>
@@ -247,11 +247,11 @@ export default function AutoApplyPage() {
         </section>
 
         {/* CAPABILITIES (TABS) */}
-        <section style={{ background: 'var(--jb-d-footer)', color: '#F2EDE2' }}>
+        <section style={{ background: 'var(--jb-d-footer)', color: 'var(--jb-d-ink-85)' }}>
           <div style={{ maxWidth: 1200, margin: '0 auto', padding: '88px 32px' }}>
             <div style={{ maxWidth: 640, marginBottom: 44 }}>
               <div style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11.5, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--jb-d-accent)', marginBottom: 16 }}>— What&apos;s under the hood</div>
-              <h2 style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 400, fontSize: 'clamp(26px, 5vw, 48px)', lineHeight: 1.05, margin: 0, color: '#FBF8F1' }}>Built to apply widely, never to spam</h2>
+              <h2 style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 400, fontSize: 'clamp(26px, 5vw, 48px)', lineHeight: 1.05, margin: 0, color: 'var(--jb-d-ink)' }}>Built to apply widely, never to spam</h2>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 44, alignItems: 'start' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -263,8 +263,8 @@ export default function AutoApplyPage() {
                       onClick={() => setCap(i)}
                       style={{
                         textAlign: 'left',
-                        background: on ? '#242219' : 'transparent',
-                        border: `1px solid ${on ? '#3C5A47' : '#2C2A22'}`,
+                        background: on ? 'var(--jb-d-panel-solid)' : 'transparent',
+                        border: `1px solid ${on ? '#3C5A47' : 'var(--jb-d-line-card)'}`,
                         borderRadius: 14,
                         padding: 20,
                         cursor: 'pointer',
@@ -273,22 +273,22 @@ export default function AutoApplyPage() {
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: on ? '10px' : '0px' }}>
-                        <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 12, color: on ? 'var(--jb-d-accent)' : '#6F695C' }}>{c.tag}</span>
-                        <span style={{ fontWeight: 700, fontSize: 16, color: '#FBF8F1' }}>{c.title}</span>
+                        <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 12, color: on ? 'var(--jb-d-accent)' : 'var(--jb-d-ink-55)' }}>{c.tag}</span>
+                        <span style={{ fontWeight: 700, fontSize: 16, color: 'var(--jb-d-ink)' }}>{c.title}</span>
                       </div>
                       <p style={{ fontSize: 13.5, lineHeight: 1.55, color: 'var(--jb-d-ink-65)', margin: 0, maxHeight: on ? '80px' : '0px', overflow: 'hidden', transition: 'max-height 0.25s' }}>{c.desc}</p>
                     </button>
                   );
                 })}
               </div>
-              <div style={{ background: '#242219', border: '1px solid #34322A', borderRadius: 18, padding: 30, minHeight: 360 }}>
+              <div style={{ background: 'var(--jb-d-panel-solid)', border: '1px solid var(--jb-d-line-card)', borderRadius: 18, padding: 30, minHeight: 360 }}>
                 <div style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--jb-d-accent)', marginBottom: 8 }}>{activeCap.tag} · {activeCap.title}</div>
-                <h3 style={{ fontFamily: 'var(--jb-font-display)', fontSize: 30, lineHeight: 1.1, color: '#FBF8F1', margin: '0 0 24px' }}>{activeCap.headline}</h3>
+                <h3 style={{ fontFamily: 'var(--jb-font-display)', fontSize: 30, lineHeight: 1.1, color: 'var(--jb-d-ink)', margin: '0 0 24px' }}>{activeCap.headline}</h3>
                 {activeCap.rows.map((r) => (
-                  <div key={r.title} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '15px 16px', background: 'var(--jb-d-footer)', border: '1px solid #34322A', borderRadius: 12, marginBottom: 9 }}>
+                  <div key={r.title} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '15px 16px', background: 'var(--jb-d-footer)', border: '1px solid var(--jb-d-line-card)', borderRadius: 12, marginBottom: 9 }}>
                     <span style={{ width: 34, height: 34, borderRadius: 9, background: '#0E2A1B', color: 'var(--jb-d-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--jb-font-mono)', fontSize: 12, fontWeight: 600, flexShrink: 0 }}>{r.k}</span>
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 14, fontWeight: 600, color: '#F2EDE2' }}>{r.title}</div>
+                      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--jb-d-ink)' }}>{r.title}</div>
                       <div style={{ fontSize: 12.5, color: 'var(--jb-d-ink-55)' }}>{r.sub}</div>
                     </div>
                     <span style={{ color: 'var(--jb-d-accent)', fontSize: 16 }}>✓</span>
@@ -359,7 +359,7 @@ export default function AutoApplyPage() {
           <div style={{ position: 'relative', overflow: 'hidden', background: 'var(--jb-d-footer)', borderRadius: 24, padding: '78px 40px', textAlign: 'center' }}>
             <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle at 50% 130%, rgba(31,164,99,0.42), transparent 60%)', pointerEvents: 'none' }} />
             <div style={{ position: 'relative' }}>
-              <h2 style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 400, fontSize: 'clamp(27px, 5vw, 58px)', lineHeight: 1.02, color: '#FBF8F1', margin: '0 auto 16px', maxWidth: 640 }}>Let the applications run themselves</h2>
+              <h2 style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 400, fontSize: 'clamp(27px, 5vw, 58px)', lineHeight: 1.02, color: 'var(--jb-d-ink)', margin: '0 auto 16px', maxWidth: 640 }}>Let the applications run themselves</h2>
               <p style={{ fontSize: 18, color: 'var(--jb-d-ink-65)', maxWidth: 460, margin: '0 auto 32px', lineHeight: 1.55 }}>Start free — set your targets in minutes and review your first batch of verified matches.</p>
               <Link href={appRoute('App Dashboard.dc.html')} style={{ display: 'inline-flex', alignItems: 'center', gap: 10, background: 'var(--jb-d-accent)', color: 'var(--jb-d-bg)', fontSize: 17, fontWeight: 700, padding: '17px 32px', borderRadius: 999, textDecoration: 'none' }}>
                 Start free <span style={{ fontSize: 19 }}>→</span>
