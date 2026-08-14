@@ -531,7 +531,7 @@ export default function AppOnboarding() {
                     fontFamily: 'inherit',
                   }}
                 >
-                  <span style={{ width: 40, height: 40, flexShrink: 0, borderRadius: 11, background: 'var(--jb-a-accent)', color: 'var(--jb-a-accent-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17 }}>✦</span>
+                  <span style={{ width: 40, height: 40, flexShrink: 0, borderRadius: 11, background: autoApply ? 'var(--jb-a-accent)' : 'var(--jb-a-control)', color: autoApply ? 'var(--jb-a-accent-ink)' : 'var(--jb-a-ink-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17 }}>✦</span>
                   <span style={{ flex: 1 }}>
                     <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700, color: 'var(--jb-a-ink)' }}>Enable Auto-Apply</span>
                     <span style={{ display: 'block', fontSize: 12.5, color: 'var(--jb-a-blue-ink)' }}>We’ll apply to your strongest matches automatically — you review everything.</span>
