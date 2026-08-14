@@ -21,13 +21,13 @@ export default function Logo({
   style = {},
 }) {
   const dark = theme === 'dark';
-  // On the Flight Plan surface the bracket was #565D52 — a muted grey-green
-  // that all but disappeared against #0d2418, leaving the mark looking like a
-  // floating hook. Cream at 65% reads as a bracket without competing with the
-  // wordmark, and the hook takes the accent green.
-  const bracket = dark ? 'rgba(242, 236, 219, 0.65)' : '#B0A79A';
-  const hook = accent || (dark ? '#8fd6a3' : '#1f7a4d');
-  const word = dark ? '#f2ecdb' : '#221c15';
+  // The bracket reads as a frame without competing with the wordmark; the hook
+  // carries the brand accent. Values track the --jb-a-* system so the mark stays
+  // in step with the product's chrome. On dark surfaces the hook uses a lifted
+  // blue: the brand #3b5bff is too dark to read confidently against near-black.
+  const bracket = dark ? 'rgba(245, 245, 243, 0.65)' : '#B0A79A';
+  const hook = accent || (dark ? '#8DA2F5' : 'var(--jb-a-accent)');
+  const word = dark ? 'var(--jb-a-invert-ink)' : 'var(--jb-a-ink)';
 
   return (
     <span
