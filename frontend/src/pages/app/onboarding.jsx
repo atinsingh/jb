@@ -5,7 +5,9 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { appRoute } from '@/components/app/appRoutes';
+import Logo from '@/components/brand/Logo';
 import { useAuth } from '@/context/AuthContext';
+import Button from '@/components/app/ui/Button';
 import {
   uploadResume,
   getUserProfile,
@@ -203,21 +205,21 @@ export default function AppOnboarding() {
     width: '100%',
     fontFamily: 'inherit',
     fontSize: 15,
-    color: '#1B1A16',
-    background: '#FFFEFB',
-    border: '1px solid #D9D0BE',
+    color: 'var(--jb-a-ink)',
+    background: 'var(--jb-a-card)',
+    border: '1px solid var(--jb-a-line-strong)',
     borderRadius: 12,
     padding: '12px 14px',
   };
-  const labelStyle = { fontSize: 12.5, fontWeight: 600, color: '#46413A', marginBottom: 6, display: 'block' };
+  const labelStyle = { fontSize: 12.5, fontWeight: 600, color: 'var(--jb-a-ink-2)', marginBottom: 6, display: 'block' };
 
   const chip = (on) => ({
     fontFamily: 'inherit',
     fontSize: 13.5,
     fontWeight: 600,
-    color: on ? '#0C2C1C' : '#46413A',
-    background: on ? '#1FA463' : '#FFFEFB',
-    border: `1px solid ${on ? '#1FA463' : '#D9D0BE'}`,
+    color: on ? 'var(--jb-a-accent-ink)' : 'var(--jb-a-ink-2)',
+    background: on ? 'var(--jb-a-accent)' : 'var(--jb-a-card)',
+    border: `1px solid ${on ? 'var(--jb-a-accent)' : 'var(--jb-a-line-strong)'}`,
     borderRadius: 999,
     padding: '8px 15px',
     cursor: 'pointer',
@@ -234,28 +236,28 @@ export default function AppOnboarding() {
           box-sizing: border-box;
         }
         #jbob input::placeholder {
-          color: #a79e8f;
+          color: var(--jb-a-ink-muted);
         }
         #jbob input:focus,
         #jbob textarea:focus {
           outline: none;
-          border-color: #1fa463;
-          box-shadow: 0 0 0 3px rgba(31, 164, 99, 0.15);
+          border-color: var(--jb-a-accent);
+          box-shadow: 0 0 0 3px var(--jb-a-tint);
         }
         #jbob input[type='range'] {
           -webkit-appearance: none;
           appearance: none;
           height: 6px;
           border-radius: 999px;
-          background: #e6decf;
+          background: var(--jb-a-line-strong);
         }
         #jbob input[type='range']::-webkit-slider-thumb {
           -webkit-appearance: none;
           width: 22px;
           height: 22px;
           border-radius: 50%;
-          background: #1fa463;
-          border: 3px solid #fffefb;
+          background: var(--jb-a-accent);
+          border: 3px solid var(--jb-a-card);
           box-shadow: 0 1px 4px rgba(27, 26, 22, 0.25);
           cursor: pointer;
         }
@@ -263,8 +265,8 @@ export default function AppOnboarding() {
           width: 22px;
           height: 22px;
           border-radius: 50%;
-          background: #1fa463;
-          border: 3px solid #fffefb;
+          background: var(--jb-a-accent);
+          border: 3px solid var(--jb-a-card);
           box-shadow: 0 1px 4px rgba(27, 26, 22, 0.25);
           cursor: pointer;
         }
@@ -306,9 +308,9 @@ export default function AppOnboarding() {
           display: 'grid',
           gridTemplateColumns: '1.05fr 0.95fr',
           minHeight: '100vh',
-          background: '#F7F3EA',
+          background: 'var(--jb-a-stage)',
           fontFamily: 'var(--jb-font-sans)',
-          color: '#1B1A16',
+          color: 'var(--jb-a-ink)',
         }}
       >
         {/* ===== WIZARD SIDE ===== */}
@@ -316,14 +318,12 @@ export default function AppOnboarding() {
           {/* top bar: logo + progress + step label */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
             <Link href="/" style={{ textDecoration: 'none' }}>
-              <span style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 400, letterSpacing: '-0.02em', fontSize: 23, color: '#1B1A16' }}>
-                Jobocate<span style={{ color: '#1FA463' }}>.</span>
-              </span>
+              <Logo size={23} />
             </Link>
-            <div style={{ flex: 1, height: 3, borderRadius: 999, background: '#E6DECF', overflow: 'hidden' }}>
-              <div style={{ width: progress, height: '100%', background: '#1FA463', transition: 'width 0.35s ease' }} />
+            <div style={{ flex: 1, height: 3, borderRadius: 999, background: 'var(--jb-a-line-strong)', overflow: 'hidden' }}>
+              <div style={{ width: progress, height: '100%', background: 'var(--jb-a-accent-2)', transition: 'width 0.35s ease' }} />
             </div>
-            <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: '#9A9286' }}>{stepLabel}</span>
+            <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: 'var(--jb-a-ink-muted)' }}>{stepLabel}</span>
           </div>
 
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', maxWidth: 480, width: '100%', margin: '0 auto' }}>
@@ -332,6 +332,11 @@ export default function AppOnboarding() {
               {STEP_TITLES.map((t, i) => {
                 const done = i < step;
                 const cur = i === step;
+                const circleStyle = done
+                  ? { background: 'var(--jb-a-accent-2)', color: 'var(--jb-a-accent-2-ink)', border: '1.5px solid var(--jb-a-accent-2)' }
+                  : cur
+                  ? { background: 'var(--jb-a-card)', color: 'var(--jb-a-accent)', border: '1.5px solid var(--jb-a-accent)' }
+                  : { background: 'var(--jb-a-card)', color: 'var(--jb-a-ink-muted)', border: '1.5px solid var(--jb-a-line-strong)' };
                 return (
                   <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span
@@ -346,22 +351,20 @@ export default function AppOnboarding() {
                         fontFamily: 'var(--jb-font-mono)',
                         fontSize: 12,
                         fontWeight: 600,
-                        color: cur ? '#0C2C1C' : done ? '#fff' : '#9A9286',
-                        background: cur || done ? '#1FA463' : '#FFFEFB',
-                        border: `1.5px solid ${cur || done ? '#1FA463' : '#D2C9B7'}`,
+                        ...circleStyle,
                       }}
                     >
                       {done ? '✓' : String(i + 1)}
                     </span>
-                    <span style={{ fontSize: 13.5, fontWeight: 600, color: cur || done ? '#1B1A16' : '#9A9286' }}>{t}</span>
-                    {i < STEP_TITLES.length - 1 && <span style={{ width: 30, height: 1.5, background: '#D2C9B7', margin: '0 12px' }} />}
+                    <span style={{ fontSize: 13.5, fontWeight: 600, color: cur || done ? 'var(--jb-a-ink)' : 'var(--jb-a-ink-muted)' }}>{t}</span>
+                    {i < STEP_TITLES.length - 1 && <span style={{ width: 30, height: 1.5, background: 'var(--jb-a-line-strong)', margin: '0 12px' }} />}
                   </div>
                 );
               })}
             </div>
 
-            <h1 style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 400, fontSize: 38, lineHeight: 1.04, letterSpacing: '-0.01em', margin: '0 0 6px' }}>{HEADS[step].h}</h1>
-            <p style={{ fontSize: 15, color: '#5A544A', margin: '0 0 26px' }}>{HEADS[step].s}</p>
+            <h1 style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 700, fontSize: 38, lineHeight: 1.04, letterSpacing: '-0.01em', margin: '0 0 6px' }}>{HEADS[step].h}</h1>
+            <p style={{ fontSize: 15, color: 'var(--jb-a-ink-2)', margin: '0 0 26px' }}>{HEADS[step].s}</p>
 
             {/* hidden file input */}
             <input
@@ -385,44 +388,44 @@ export default function AppOnboarding() {
                         flexDirection: 'column',
                         alignItems: 'center',
                         gap: 14,
-                        background: '#FFFEFB',
-                        border: '2px dashed #D2C9B7',
+                        background: 'var(--jb-a-card)',
+                        border: '2px dashed var(--jb-a-line-strong)',
                         borderRadius: 18,
                         padding: '44px 24px',
                         cursor: 'pointer',
                         fontFamily: 'inherit',
                       }}
                     >
-                      <span style={{ width: 56, height: 56, borderRadius: '50%', background: '#EAF6EE', color: '#1FA463', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26 }}>↑</span>
+                      <span style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--jb-a-chip-success-bg)', color: 'var(--jb-a-accent-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26 }}>↑</span>
                       <span style={{ textAlign: 'center' }}>
-                        <span style={{ display: 'block', fontSize: 16, fontWeight: 700, color: '#1B1A16' }}>Drop your résumé here</span>
-                        <span style={{ display: 'block', fontSize: 13.5, color: '#8A8378', marginTop: 3 }}>
-                          PDF or DOCX, up to 10MB — or <span style={{ color: '#157A49', fontWeight: 600 }}>browse files</span>
+                        <span style={{ display: 'block', fontSize: 16, fontWeight: 700, color: 'var(--jb-a-ink)' }}>Drop your résumé here</span>
+                        <span style={{ display: 'block', fontSize: 13.5, color: 'var(--jb-a-ink-muted)', marginTop: 3 }}>
+                          PDF or DOCX, up to 10MB — or <span style={{ color: 'var(--jb-a-accent-2)', fontWeight: 600 }}>browse files</span>
                         </span>
                       </span>
                     </button>
-                    <Link href={appRoute('App Resume Builder.dc.html')} style={{ display: 'block', textAlign: 'center', fontSize: 13.5, fontWeight: 600, color: '#157A49', textDecoration: 'none', marginTop: 16 }}>
+                    <Link href={appRoute('App Resume Builder.dc.html')} style={{ display: 'block', textAlign: 'center', fontSize: 13.5, fontWeight: 600, color: 'var(--jb-a-accent-2)', textDecoration: 'none', marginTop: 16 }}>
                       Don’t have one? Skip — build one →
                     </Link>
                   </>
                 ) : (
-                  <div style={{ background: '#FFFEFB', border: '1px solid #CDE9D6', borderRadius: 16, padding: 20 }}>
+                  <div style={{ background: 'var(--jb-a-card)', border: '1px solid var(--jb-a-tint-line)', borderRadius: 16, padding: 20 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                      <span style={{ width: 46, height: 46, flexShrink: 0, borderRadius: 11, background: '#EAF6EE', color: '#157A49', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--jb-font-mono)', fontWeight: 600, fontSize: 11 }}>PDF</span>
+                      <span style={{ width: 46, height: 46, flexShrink: 0, borderRadius: 11, background: 'var(--jb-a-chip-success-bg)', color: 'var(--jb-a-accent-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--jb-font-mono)', fontWeight: 600, fontSize: 11 }}>PDF</span>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 14.5, fontWeight: 700, color: '#1B1A16' }}>{fileName}</div>
-                        <div style={{ fontSize: 12.5, color: '#8A8378' }}>{fileSize} · {parsing ? 'reading…' : 'uploaded just now'}</div>
+                        <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--jb-a-ink)' }}>{fileName}</div>
+                        <div style={{ fontSize: 12.5, color: 'var(--jb-a-ink-muted)' }}>{fileSize} · {parsing ? 'reading…' : 'uploaded just now'}</div>
                       </div>
-                      <button onClick={removeFile} title="Remove" style={{ flexShrink: 0, width: 32, height: 32, border: '1px solid #E1D9C9', background: '#FFFEFB', borderRadius: 9, cursor: 'pointer', color: '#A79E8F', fontSize: 14 }}>✕</button>
+                      <button onClick={removeFile} title="Remove" style={{ flexShrink: 0, width: 32, height: 32, border: '1px solid var(--jb-a-line-strong)', background: 'var(--jb-a-card)', borderRadius: 9, cursor: 'pointer', color: 'var(--jb-a-ink-muted)', fontSize: 14 }}>✕</button>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 16, paddingTop: 15, borderTop: '1px solid #F2ECE0' }}>
-                      <span style={{ width: 22, height: 22, flexShrink: 0, borderRadius: '50%', background: '#1FA463', color: '#0C2C1C', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 }}>✓</span>
-                      <span style={{ fontSize: 13.5, color: '#157A49', fontWeight: 600 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 16, paddingTop: 15, borderTop: '1px solid var(--jb-a-line)' }}>
+                      <span style={{ width: 22, height: 22, flexShrink: 0, borderRadius: '50%', background: 'var(--jb-a-accent-2)', color: 'var(--jb-a-accent-2-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 }}>✓</span>
+                      <span style={{ fontSize: 13.5, color: 'var(--jb-a-accent-2)', fontWeight: 600 }}>
                         {parsing ? 'Reading your experience, skills and education…' : 'We pulled your experience, skills and education.'}
                       </span>
                     </div>
                     {parseError && (
-                      <div style={{ fontSize: 12.5, color: '#C9622E', marginTop: 10 }}>{parseError}</div>
+                      <div style={{ fontSize: 12.5, color: 'var(--jb-a-danger-ink)', marginTop: 10 }}>{parseError}</div>
                     )}
                   </div>
                 )}
@@ -448,13 +451,13 @@ export default function AppOnboarding() {
                 </div>
                 <div>
                   <label style={{ ...labelStyle, marginBottom: 8 }}>
-                    Top skills <span style={{ color: '#A79E8F', fontWeight: 500 }}>— tap × to remove</span>
+                    Top skills <span style={{ color: 'var(--jb-a-ink-muted)', fontWeight: 500 }}>— tap × to remove</span>
                   </label>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                     {skills.map((label, i) => (
-                      <span key={`${label}-${i}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 500, color: '#1F4733', background: '#EAF6EE', border: '1px solid #CDE9D6', borderRadius: 999, padding: '7px 8px 7px 13px' }}>
+                      <span key={`${label}-${i}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 500, color: 'var(--jb-a-accent-2)', background: 'var(--jb-a-chip-success-bg)', border: '1px solid var(--jb-a-tint-line)', borderRadius: 999, padding: '7px 8px 7px 13px' }}>
                         {label}
-                        <button onClick={() => removeSkill(i)} style={{ width: 18, height: 18, border: 'none', background: '#CDE9D6', color: '#157A49', borderRadius: '50%', cursor: 'pointer', fontSize: 11, lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>✕</button>
+                        <button onClick={() => removeSkill(i)} style={{ width: 18, height: 18, border: 'none', background: 'var(--jb-a-tint-line)', color: 'var(--jb-a-accent-2)', borderRadius: '50%', cursor: 'pointer', fontSize: 11, lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>✕</button>
                       </span>
                     ))}
                     <input
@@ -462,7 +465,7 @@ export default function AppOnboarding() {
                       onChange={(e) => setSkillDraft(e.target.value)}
                       onKeyDown={onSkillKey}
                       placeholder="+ add skill"
-                      style={{ fontFamily: 'inherit', fontSize: 13.5, color: '#1B1A16', background: '#FBF8F1', border: '1px dashed #D2C9B7', borderRadius: 999, padding: '7px 14px', width: 120 }}
+                      style={{ fontFamily: 'inherit', fontSize: 13.5, color: 'var(--jb-a-ink)', background: 'var(--jb-a-card-alt)', border: '1px dashed var(--jb-a-line-strong)', borderRadius: 999, padding: '7px 14px', width: 120 }}
                     />
                   </div>
                 </div>
@@ -483,14 +486,14 @@ export default function AppOnboarding() {
 
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                    <label style={{ fontSize: 12.5, fontWeight: 600, color: '#46413A' }}>Locations</label>
+                    <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--jb-a-ink-2)' }}>Locations</label>
                     <button
                       onClick={() => setRemote((v) => !v)}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 9, fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: remote ? '#157A49' : '#8A8378', background: 'none', border: 'none', cursor: 'pointer' }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 9, fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: remote ? 'var(--jb-a-accent-2)' : 'var(--jb-a-ink-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
                     >
                       Open to remote
-                      <span style={{ width: 40, height: 23, borderRadius: 999, background: remote ? '#1FA463' : '#D2C9B7', position: 'relative', transition: 'background 0.2s' }}>
-                        <span style={{ position: 'absolute', top: 2, left: remote ? 19 : 2, width: 19, height: 19, borderRadius: '50%', background: '#FFFFFF', boxShadow: '0 1px 3px rgba(0,0,0,0.2)', transition: 'left 0.2s' }} />
+                      <span style={{ width: 40, height: 23, borderRadius: 999, background: remote ? 'var(--jb-a-accent-2)' : 'var(--jb-a-line-strong)', position: 'relative', transition: 'background 0.2s' }}>
+                        <span style={{ position: 'absolute', top: 2, left: remote ? 19 : 2, width: 19, height: 19, borderRadius: '50%', background: 'var(--jb-a-card)', boxShadow: '0 1px 3px rgba(0,0,0,0.2)', transition: 'left 0.2s' }} />
                       </span>
                     </button>
                   </div>
@@ -503,11 +506,11 @@ export default function AppOnboarding() {
 
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                    <label style={{ fontSize: 12.5, fontWeight: 600, color: '#46413A' }}>Minimum base salary</label>
-                    <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 15, fontWeight: 600, color: '#157A49' }}>${salary}k+</span>
+                    <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--jb-a-ink-2)' }}>Minimum base salary</label>
+                    <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 15, fontWeight: 600, color: 'var(--jb-a-accent)' }}>${salary}k+</span>
                   </div>
                   <input type="range" min="80" max="300" step="5" value={salary} onChange={(e) => setSalary(Number(e.target.value))} style={{ width: '100%' }} />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: '#A79E8F', marginTop: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: 'var(--jb-a-ink-muted)', marginTop: 6 }}>
                     <span>$80k</span>
                     <span>$300k+</span>
                   </div>
@@ -520,21 +523,21 @@ export default function AppOnboarding() {
                     alignItems: 'center',
                     gap: 14,
                     textAlign: 'left',
-                    background: autoApply ? '#EAF6EE' : '#FFFEFB',
-                    border: `1.5px solid ${autoApply ? '#1FA463' : '#E6DECF'}`,
+                    background: 'var(--jb-a-blue-tint)',
+                    border: '1px solid var(--jb-a-blue-line)',
                     borderRadius: 14,
                     padding: '16px 18px',
                     cursor: 'pointer',
                     fontFamily: 'inherit',
                   }}
                 >
-                  <span style={{ width: 40, height: 40, flexShrink: 0, borderRadius: 11, background: autoApply ? '#1FA463' : '#F2ECE0', color: autoApply ? '#0C2C1C' : '#A79E8F', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17 }}>✦</span>
+                  <span style={{ width: 40, height: 40, flexShrink: 0, borderRadius: 11, background: 'var(--jb-a-accent)', color: 'var(--jb-a-accent-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17 }}>✦</span>
                   <span style={{ flex: 1 }}>
-                    <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700, color: '#1B1A16' }}>Enable Auto-Apply</span>
-                    <span style={{ display: 'block', fontSize: 12.5, color: '#8A8378' }}>We’ll apply to your strongest matches automatically — you review everything.</span>
+                    <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700, color: 'var(--jb-a-ink)' }}>Enable Auto-Apply</span>
+                    <span style={{ display: 'block', fontSize: 12.5, color: 'var(--jb-a-blue-ink)' }}>We’ll apply to your strongest matches automatically — you review everything.</span>
                   </span>
-                  <span style={{ width: 44, height: 25, flexShrink: 0, borderRadius: 999, background: autoApply ? '#1FA463' : '#D2C9B7', position: 'relative', transition: 'background 0.2s' }}>
-                    <span style={{ position: 'absolute', top: 2, left: autoApply ? 21 : 2, width: 21, height: 21, borderRadius: '50%', background: '#FFFFFF', boxShadow: '0 1px 3px rgba(0,0,0,0.2)', transition: 'left 0.2s' }} />
+                  <span style={{ width: 44, height: 25, flexShrink: 0, borderRadius: 999, background: autoApply ? 'var(--jb-a-accent)' : 'var(--jb-a-line-strong)', position: 'relative', transition: 'background 0.2s' }}>
+                    <span style={{ position: 'absolute', top: 2, left: autoApply ? 21 : 2, width: 21, height: 21, borderRadius: '50%', background: 'var(--jb-a-card)', boxShadow: '0 1px 3px rgba(0,0,0,0.2)', transition: 'left 0.2s' }} />
                   </span>
                 </button>
               </div>
@@ -543,77 +546,64 @@ export default function AppOnboarding() {
             {/* FOOTER NAV */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 30 }}>
               {step > 0 && (
-                <button onClick={back} style={{ fontFamily: 'inherit', fontSize: 14.5, fontWeight: 600, color: '#1B1A16', background: '#FFFEFB', border: '1px solid #D9D0BE', borderRadius: 999, padding: '13px 22px', cursor: 'pointer' }}>← Back</button>
+                <button onClick={back} style={{ fontFamily: 'inherit', fontSize: 14.5, fontWeight: 600, color: 'var(--jb-a-ink)', background: 'var(--jb-a-card)', border: '1px solid var(--jb-a-line-strong)', borderRadius: 999, padding: '13px 22px', cursor: 'pointer' }}>← Back</button>
               )}
               <div style={{ flex: 1 }} />
               {step < 2 ? (
-                <button
+                <Button
                   onClick={next}
                   disabled={!canContinue}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 9,
-                    fontFamily: 'inherit',
-                    fontSize: 15,
-                    fontWeight: 700,
-                    color: canContinue ? '#0C2C1C' : '#8FB7A1',
-                    background: canContinue ? '#1FA463' : '#CFE6D8',
-                    border: 'none',
-                    borderRadius: 999,
-                    padding: '14px 26px',
-                    cursor: canContinue ? 'pointer' : 'default',
-                  }}
+                  style={
+                    canContinue
+                      ? { borderRadius: 999, padding: '14px 26px', fontSize: 15 }
+                      : { borderRadius: 999, padding: '14px 26px', fontSize: 15, background: 'var(--jb-a-line-strong)', color: 'var(--jb-a-ink-muted)', boxShadow: 'none', cursor: 'default' }
+                  }
                 >
                   Continue <span>→</span>
-                </button>
+                </Button>
               ) : (
-                <button
-                  onClick={finish}
-                  disabled={saving}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 9, fontFamily: 'inherit', fontSize: 15, fontWeight: 700, color: '#0C2C1C', background: '#1FA463', border: 'none', borderRadius: 999, padding: '14px 26px', cursor: saving ? 'default' : 'pointer' }}
-                >
+                <Button onClick={finish} disabled={saving} style={{ borderRadius: 999, padding: '14px 26px', fontSize: 15, cursor: saving ? 'default' : 'pointer' }}>
                   {saving ? 'Saving…' : 'Go to dashboard'} <span>→</span>
-                </button>
+                </Button>
               )}
             </div>
           </div>
 
-          <div style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: '#A79E8F' }}>© 2026 Jobocate</div>
+          <div style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: 'var(--jb-a-ink-muted)' }}>© 2026 Jobocate</div>
         </div>
 
         {/* ===== BRAND SIDE ===== */}
-        <div id="jbob-brand" style={{ position: 'relative', overflow: 'hidden', background: '#15140F', padding: 48, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-          <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle at 85% 8%, rgba(31,164,99,0.34), transparent 55%), radial-gradient(circle at 5% 100%, rgba(31,164,99,0.18), transparent 50%)', pointerEvents: 'none' }} />
+        <div id="jbob-brand" style={{ position: 'relative', overflow: 'hidden', background: 'var(--jb-a-invert)', padding: 48, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+          <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle at 85% 8%, var(--jb-a-glow-accent), transparent 55%), radial-gradient(circle at 5% 100%, var(--jb-a-glow-accent), transparent 50%)', pointerEvents: 'none' }} />
 
-          <div style={{ position: 'relative', fontFamily: 'var(--jb-font-mono)', fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#5BD08C' }}>— Setting up your copilot</div>
+          <div style={{ position: 'relative', fontFamily: 'var(--jb-font-mono)', fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--jb-a-accent-2)' }}>— Setting up your copilot</div>
 
           <div style={{ position: 'relative' }}>
-            <p style={{ fontFamily: 'var(--jb-font-display)', fontSize: 38, lineHeight: 1.08, color: '#F2EDE2', margin: '0 0 30px', maxWidth: 430 }}>3 steps to your first matches.</p>
+            <p style={{ fontFamily: 'var(--jb-font-display)', fontSize: 38, lineHeight: 1.08, color: 'var(--jb-a-invert-ink)', margin: '0 0 30px', maxWidth: 430 }}>3 steps to your first matches.</p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 34 }}>
               {BRAND_STEPS.map((label, i) => {
                 const done = i < step;
                 const cur = i === step;
                 return (
-                  <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '15px 17px', background: cur ? '#1E2D24' : '#1A1813', border: `1px solid ${cur ? '#2F5C42' : '#2C2A22'}`, borderRadius: 13 }}>
-                    <span style={{ width: 30, height: 30, flexShrink: 0, borderRadius: '50%', background: done || cur ? '#1FA463' : '#15140F', border: `1.5px solid ${done || cur ? '#1FA463' : '#3A382E'}`, color: done || cur ? '#0C2C1C' : '#6B6456', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--jb-font-mono)', fontWeight: 600, fontSize: 12 }}>
+                  <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '15px 17px', background: cur ? 'var(--jb-a-invert-panel)' : 'var(--jb-a-invert)', border: '1px solid var(--jb-a-line)', borderRadius: 13 }}>
+                    <span style={{ width: 30, height: 30, flexShrink: 0, borderRadius: '50%', background: done || cur ? 'var(--jb-a-accent-2)' : 'var(--jb-a-invert)', border: `1.5px solid ${done || cur ? 'var(--jb-a-accent-2)' : 'var(--jb-a-line)'}`, color: done || cur ? 'var(--jb-a-accent-2-ink)' : 'var(--jb-a-invert-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--jb-font-mono)', fontWeight: 600, fontSize: 12 }}>
                       {done ? '✓' : String(i + 1)}
                     </span>
-                    <span style={{ fontSize: 14.5, fontWeight: cur ? 700 : 500, color: cur ? '#FBF8F1' : done ? '#C7D8CC' : '#8A8378' }}>{label}</span>
+                    <span style={{ fontSize: 14.5, fontWeight: cur ? 700 : 500, color: cur || done ? 'var(--jb-a-invert-ink)' : 'var(--jb-a-invert-muted)' }}>{label}</span>
                   </div>
                 );
               })}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 30, fontWeight: 600, color: '#5BD08C' }}>48h</span>
-              <span style={{ fontSize: 14, lineHeight: 1.4, color: '#9A9286', maxWidth: 250 }}>Most members get their first interview request within two days of finishing setup.</span>
+              <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 30, fontWeight: 600, color: 'var(--jb-a-accent-2)' }}>48h</span>
+              <span style={{ fontSize: 14, lineHeight: 1.4, color: 'var(--jb-a-invert-muted)', maxWidth: 250 }}>Most members get their first interview request within two days of finishing setup.</span>
             </div>
           </div>
 
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#9A9286' }}>
-            <span style={{ color: '#1FA463' }}>✓</span>
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--jb-a-invert-muted)' }}>
+            <span style={{ color: 'var(--jb-a-accent-2)' }}>✓</span>
             Free to start · You approve every application
           </div>
         </div>
