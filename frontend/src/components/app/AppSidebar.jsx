@@ -203,13 +203,13 @@ function NavItem({ it, active, wide, narrow, navClass, showTip, hideTip }) {
           }
         : {})}
     >
-      <span className={`absolute left-[-14px] top-[9px] bottom-[9px] w-[3px] rounded-[0_3px_3px_0] ${on ? 'bg-jb-green' : 'bg-transparent'}`} />
-      <span className={`flex-shrink-0 flex ${on ? 'text-jb-green-on-dark' : 'text-[#7A7367]'}`}>{Glyph[it.glyph]}</span>
+      <span className="absolute left-[-14px] top-[9px] bottom-[9px] w-[3px] rounded-[0_3px_3px_0]" style={{ background: on ? '#8DA2F5' : 'transparent' }} />
+      <span className="flex-shrink-0 flex" style={{ color: on ? '#8DA2F5' : '#7A7367' }}>{Glyph[it.glyph]}</span>
       {wide && <span className="flex-1">{it.label}</span>}
       {it.badge && wide && (
-        <span className="flex-shrink-0 font-mono text-[11px] font-semibold text-jb-green-ink bg-jb-green rounded-full px-[7px] py-[2px]">{it.badge}</span>
+        <span className="flex-shrink-0 font-mono text-[11px] font-semibold rounded-full px-[7px] py-[2px]" style={{ color: '#0a0a0a', background: '#8DA2F5' }}>{it.badge}</span>
       )}
-      {it.badge && narrow && <span className="absolute top-2 right-2 w-[7px] h-[7px] rounded-full bg-jb-green border-[1.5px] border-jb-deep" />}
+      {it.badge && narrow && <span className="absolute top-2 right-2 w-[7px] h-[7px] rounded-full border-[1.5px] border-jb-deep" style={{ background: '#8DA2F5' }} />}
       {it.live && wide && (
         <span className="flex-shrink-0 font-mono text-[11px] font-semibold tracking-[0.06em] text-[#E1786A] border border-[#4A332E] rounded-full px-1.5 py-[2px]">LIVE</span>
       )}
@@ -392,7 +392,7 @@ export default function AppSidebar({ active = 'dashboard' }) {
             {wide && (
               <button onClick={() => setNotifOpen((n) => !n)} title="Notifications" aria-label="Notifications" className={`${ICON_BTN} relative`}>
                 ◔
-                <span className="absolute top-[5px] right-[5px] w-1.5 h-1.5 rounded-full bg-jb-green border-[1.5px] border-[#1E1C15]" />
+                <span className="absolute top-[5px] right-[5px] w-1.5 h-1.5 rounded-full border-[1.5px] border-[#1E1C15]" style={{ background: '#8DA2F5' }} />
               </button>
             )}
             {!mobile && (
@@ -434,7 +434,7 @@ export default function AppSidebar({ active = 'dashboard' }) {
 
           {wide && (
             <Link href={appRoute('App Auto-Apply.dc.html')} className="mt-[22px] p-4 border border-[#2C2A22] rounded-[14px] bg-[linear-gradient(160deg,#1E1C15,#15140F)] block no-underline">
-              <div className="font-mono text-[11px] tracking-[0.1em] uppercase text-jb-green-on-dark mb-[7px]">Auto-apply</div>
+              <div className="font-mono text-[11px] tracking-[0.1em] uppercase mb-[7px]" style={{ color: '#8DA2F5' }}>Auto-apply</div>
 
               {/* A meter with no data is not a meter. The user record carries no
                   autoApply* credit fields, so this rendered "— / — this week"
@@ -444,7 +444,7 @@ export default function AppSidebar({ active = 'dashboard' }) {
               {credits.limit === '—' ? (
                 <div className="text-[13px] text-[#CFC8B8] leading-snug">
                   Let Jobocate prepare applications for your best matches.
-                  <span className="block mt-1.5 text-jb-green-on-dark font-semibold">Set it up →</span>
+                  <span className="block mt-1.5 font-semibold" style={{ color: '#8DA2F5' }}>Set it up →</span>
                 </div>
               ) : (
                 <>
@@ -454,7 +454,7 @@ export default function AppSidebar({ active = 'dashboard' }) {
                   </div>
                   <div className="h-[5px] rounded-full bg-[#2C2A22] overflow-hidden">
                     {/* width is data-driven (percent) → inline */}
-                    <div className="h-full bg-jb-green transition-[width] duration-[400ms]" style={{ width: `${credits.pct}%` }} />
+                    <div className="h-full transition-[width] duration-[400ms]" style={{ background: '#8DA2F5', width: `${credits.pct}%` }} />
                   </div>
                 </>
               )}
@@ -464,15 +464,15 @@ export default function AppSidebar({ active = 'dashboard' }) {
           <div className="flex-1 min-h-[18px]" />
 
           <Link href={appRoute('App Settings.dc.html')} title="Settings" className={navClass(settingsOn)}>
-            <span className={`absolute left-[-14px] top-[9px] bottom-[9px] w-[3px] rounded-[0_3px_3px_0] ${settingsOn ? 'bg-jb-green' : 'bg-transparent'}`} />
-            <span className={`flex-shrink-0 flex ${settingsOn ? 'text-jb-green-on-dark' : 'text-[#7A7367]'}`}>{Glyph.settings}</span>
+            <span className="absolute left-[-14px] top-[9px] bottom-[9px] w-[3px] rounded-[0_3px_3px_0]" style={{ background: settingsOn ? '#8DA2F5' : 'transparent' }} />
+            <span className="flex-shrink-0 flex" style={{ color: settingsOn ? '#8DA2F5' : '#7A7367' }}>{Glyph.settings}</span>
             {wide && <span>Settings</span>}
           </Link>
 
           {wide ? (
             <div className="flex items-center gap-[11px] px-2.5 pt-3 pb-1 mt-2 border-t border-[#2C2A22]">
               <Link href={appRoute('App Settings.dc.html')} className="flex items-center gap-[11px] flex-1 min-w-0 no-underline">
-                <span className="w-9 h-9 flex-shrink-0 rounded-full bg-jb-green text-jb-green-ink flex items-center justify-center font-bold text-[13px]">{initials}</span>
+                <span className="w-9 h-9 flex-shrink-0 rounded-full flex items-center justify-center font-bold text-[13px]" style={{ background: '#8DA2F5', color: '#0a0a0a' }}>{initials}</span>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold text-[#FBF8F1] whitespace-nowrap overflow-hidden text-ellipsis">{displayName}</div>
                   <div className="text-[11.5px] text-jb-ink-subtle whitespace-nowrap overflow-hidden text-ellipsis">{planLabel}</div>
@@ -484,7 +484,7 @@ export default function AppSidebar({ active = 'dashboard' }) {
             </div>
           ) : (
             <div className="flex flex-col items-center gap-2 pt-3 pb-0.5 mt-2 border-t border-[#2C2A22]">
-              <Link href={appRoute('App Settings.dc.html')} title={`${displayName} · ${planLabel}`} className="w-9 h-9 rounded-full bg-jb-green text-jb-green-ink flex items-center justify-center font-bold text-[13px] no-underline">{initials}</Link>
+              <Link href={appRoute('App Settings.dc.html')} title={`${displayName} · ${planLabel}`} className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-[13px] no-underline" style={{ background: '#8DA2F5', color: '#0a0a0a' }}>{initials}</Link>
               <button type="button" onClick={() => auth.logout && auth.logout()} title="Log out" aria-label="Log out" className="flex items-center justify-center w-8 h-8 rounded-lg border border-[#2C2A22] bg-transparent text-jb-ink-subtle cursor-pointer">
                 <svg {...svgProps}><path d="M15 12H4" /><path d="M8 8l-4 4 4 4" /><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" /></svg>
               </button>
@@ -527,7 +527,7 @@ export default function AppSidebar({ active = 'dashboard' }) {
           <div onClick={(e) => e.stopPropagation()} className={`fixed top-[84px] w-[340px] max-w-[88vw] bg-[#1A1813] border border-[#2C2A22] rounded-2xl shadow-[0_40px_80px_-30px_rgba(0,0,0,0.7)] overflow-hidden animate-jb-pop ${mobile ? 'left-3.5' : collapsed ? 'left-[84px]' : 'left-[260px]'}`}>
             <div className="flex items-center justify-between px-[18px] py-[15px] border-b border-[#2C2A22]">
               <span className="text-[15px] font-bold text-[#FBF8F1]">Notifications</span>
-              <span className="font-mono text-[11px] text-jb-green-on-dark">
+              <span className="font-mono text-[11px]" style={{ color: '#8DA2F5' }}>
                 {NOTIFS.length ? `${NOTIFS.length} new` : 'All caught up'}
               </span>
             </div>
