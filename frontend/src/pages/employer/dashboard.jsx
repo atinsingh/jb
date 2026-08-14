@@ -6,6 +6,9 @@ import Link from 'next/link';
 import EmployerSidebar from '@/components/employer/EmployerSidebar';
 import { LoadingState, ErrorState, EmptyState } from '@/components/employer/EmployerStates';
 import { appRoute } from '@/components/app/appRoutes';
+import Card from '@/components/app/ui/Card';
+import Button from '@/components/app/ui/Button';
+import Badge from '@/components/app/ui/Badge';
 import {
   employerJobsApi,
   employerPipelineApi,
@@ -15,7 +18,7 @@ import {
   employerProfileApi,
 } from '@/services/employerApi';
 
-const FUNNEL_COLORS = ['#5C7CEF', '#4263EB', '#364FC7', '#2A3E9E', '#1FA463'];
+const FUNNEL_COLORS = ['var(--jb-a-ink)', 'var(--jb-a-blue)', 'var(--jb-a-accent)', 'var(--jb-a-blue-ink)', 'var(--jb-a-accent-2)'];
 
 // Format an ISO timestamp into { time, ampm }.
 function clockParts(iso) {
@@ -41,15 +44,15 @@ function isToday(iso) {
 
 const typeStyle = (t) =>
   t === 'Video'
-    ? { color: '#364FC7', bg: '#EDF0FE', border: '#C7D2FB' }
+    ? { color: 'var(--jb-a-blue-ink)', bg: 'var(--jb-a-blue-tint)', border: 'var(--jb-a-blue-line)' }
     : t === 'Onsite'
-    ? { color: '#157A49', bg: '#EAF6EE', border: '#CDE9D6' }
-    : { color: '#9A6A2E', bg: '#FBF1E2', border: '#EAD9BE' };
+    ? { color: 'var(--jb-a-accent-2)', bg: 'var(--jb-a-chip-success-bg)', border: 'var(--jb-a-tint-line)' }
+    : { color: 'var(--jb-a-status-warn)', bg: 'var(--jb-a-warn-bg)', border: 'var(--jb-a-warn-line)' };
 
 const tone = (t) => {
-  if (t === 'indigo') return { dotBg: '#EDF0FE', dotBorder: '#C7D2FB', icon: '•', iconColor: '#4263EB' };
-  if (t === 'green') return { dotBg: '#EAF6EE', dotBorder: '#CDE9D6', icon: '✓', iconColor: '#157A49' };
-  return { dotBg: '#F2ECE0', dotBorder: '#E1D9C9', icon: '•', iconColor: '#A79E8F' };
+  if (t === 'indigo') return { dotBg: 'var(--jb-a-blue-tint)', dotBorder: 'var(--jb-a-blue-line)', icon: '•', iconColor: 'var(--jb-a-blue-ink)' };
+  if (t === 'green') return { dotBg: 'var(--jb-a-chip-success-bg)', dotBorder: 'var(--jb-a-tint-line)', icon: '✓', iconColor: 'var(--jb-a-accent-2)' };
+  return { dotBg: 'var(--jb-a-control)', dotBorder: 'var(--jb-a-line-strong)', icon: '•', iconColor: 'var(--jb-a-ink-muted)' };
 };
 
 export default function EmployerDashboard() {
@@ -97,10 +100,10 @@ export default function EmployerDashboard() {
       ]);
 
       setStatTargets([
-        { label: 'Active jobs', target: activeJobs.length, suffix: '', trend: `${jobsArr.length} total`, trendColor: '#8A8378' },
-        { label: 'New applicants', target: stats.applied || 0, suffix: '', trend: `${stats.applied || 0} awaiting review`, trendColor: '#4263EB' },
-        { label: 'In interview', target: stats.interview || 0, suffix: '', trend: `${stats.offer || 0} at offer`, trendColor: '#8A8378' },
-        { label: 'Hired', target: stats.hired || 0, suffix: '', trend: 'all time', trendColor: '#157A49' },
+        { label: 'Active jobs', target: activeJobs.length, suffix: '', trend: `${jobsArr.length} total`, trendColor: 'var(--jb-a-ink-muted)' },
+        { label: 'New applicants', target: stats.applied || 0, suffix: '', trend: `${stats.applied || 0} awaiting review`, trendColor: 'var(--jb-a-accent)' },
+        { label: 'In interview', target: stats.interview || 0, suffix: '', trend: `${stats.offer || 0} at offer`, trendColor: 'var(--jb-a-ink-muted)' },
+        { label: 'Hired', target: stats.hired || 0, suffix: '', trend: 'all time', trendColor: 'var(--jb-a-accent-2)' },
       ]);
 
       setJobsRaw(
@@ -197,17 +200,17 @@ export default function EmployerDashboard() {
       i === 0 ? 'start' : (prevTarget ? Math.round((f.target / prevTarget) * 100) : 0) + '%';
     return {
       label: f.label,
-      color: FUNNEL_COLORS[i] || '#4263EB',
+      color: FUNNEL_COLORS[i] || 'var(--jb-a-accent)',
       count: String(n(f.target)),
       width: pctOfMax * p + '%',
       conv,
-      convColor: i === 0 ? '#A79E8F' : i === funnelRaw.length - 1 ? '#157A49' : '#8A8378',
+      convColor: i === 0 ? 'var(--jb-a-ink-muted)' : i === funnelRaw.length - 1 ? 'var(--jb-a-accent-2)' : 'var(--jb-a-ink-2)',
     };
   });
 
   const jobs = jobsRaw.map((j, i, arr) => ({
     ...j,
-    divider: i < arr.length - 1 ? '#F2ECE0' : 'transparent',
+    divider: i < arr.length - 1 ? 'var(--jb-a-line)' : 'transparent',
   }));
 
   const interviews = ivRaw.map((iv) => {
@@ -239,17 +242,14 @@ export default function EmployerDashboard() {
           width: 8px;
         }
         #emapp ::-webkit-scrollbar-thumb {
-          background: #e1d9c9;
+          background: var(--jb-a-line-strong);
           border-radius: 8px;
         }
         #emapp a.em-job:hover {
           opacity: 0.85;
         }
         #emapp a.em-iv:hover {
-          border-color: #4263eb;
-        }
-        #emapp a.em-post:hover {
-          background: #364fc7;
+          border-color: var(--jb-a-accent);
         }
       `}</style>
 
@@ -258,9 +258,9 @@ export default function EmployerDashboard() {
         style={{
           display: 'flex',
           minHeight: '100vh',
-          background: '#F7F3EA',
+          background: 'var(--jb-a-stage)',
           fontFamily: 'var(--jb-font-sans)',
-          color: '#1B1A16',
+          color: 'var(--jb-a-ink)',
         }}
       >
         <EmployerSidebar active="dashboard" />
@@ -276,9 +276,9 @@ export default function EmployerDashboard() {
               alignItems: 'center',
               gap: 20,
               padding: '15px 32px',
-              background: 'rgba(247,243,234,0.85)',
+              background: 'color-mix(in srgb, var(--jb-a-header) 85%, transparent)',
               backdropFilter: 'blur(10px)',
-              borderBottom: '1px solid #E7E0D2',
+              borderBottom: '1px solid var(--jb-a-line)',
             }}
           >
             <div
@@ -287,30 +287,15 @@ export default function EmployerDashboard() {
                 fontSize: 11.5,
                 letterSpacing: '0.1em',
                 textTransform: 'uppercase',
-                color: '#9A9286',
+                color: 'var(--jb-a-ink-muted)',
               }}
             >
               {companyName ? `${companyName} · Hiring / Dashboard` : 'Hiring / Dashboard'}
             </div>
             <div style={{ flex: 1 }} />
-            <Link
-              href={appRoute('Employer Post Job.dc.html')}
-              className="em-post"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                background: '#4263EB',
-                color: '#FFFFFF',
-                fontSize: 13.5,
-                fontWeight: 700,
-                padding: '10px 18px',
-                borderRadius: 999,
-                textDecoration: 'none',
-              }}
-            >
+            <Button href={appRoute('Employer Post Job.dc.html')} style={{ borderRadius: 999 }}>
               <span style={{ fontSize: 15, fontWeight: 400 }}>＋</span> Post a job
-            </Link>
+            </Button>
           </header>
 
           <div style={{ padding: '20px 16px 40px', maxWidth: 1180, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
@@ -319,7 +304,7 @@ export default function EmployerDashboard() {
               <h1
                 style={{
                   fontFamily: 'var(--jb-font-display)',
-                  fontWeight: 400,
+                  fontWeight: 700,
                   fontSize: 40,
                   lineHeight: 1,
                   letterSpacing: '-0.01em',
@@ -328,9 +313,9 @@ export default function EmployerDashboard() {
               >
                 {firstName ? `Good morning, ${firstName}.` : 'Good morning.'}
               </h1>
-              <p style={{ fontSize: 15.5, color: '#5A544A', margin: 0 }}>
+              <p style={{ fontSize: 15.5, color: 'var(--jb-a-ink-2)', margin: 0 }}>
                 Here&rsquo;s where hiring stands today ·{' '}
-                <span style={{ fontFamily: 'var(--jb-font-mono)', color: '#8A8378' }}>{todayLabel}</span>
+                <span style={{ fontFamily: 'var(--jb-font-mono)', color: 'var(--jb-a-ink-muted)' }}>{todayLabel}</span>
               </p>
             </div>
 
@@ -343,17 +328,14 @@ export default function EmployerDashboard() {
             {/* STAT CARDS */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, marginBottom: 16 }}>
               {stats.map((s) => (
-                <div
-                  key={s.label}
-                  style={{ background: '#FFFEFB', border: '1px solid #E6DECF', borderRadius: 16, padding: 20 }}
-                >
+                <Card key={s.label} style={{ padding: 20 }}>
                   <div
                     style={{
                       fontFamily: 'var(--jb-font-mono)',
                       fontSize: 11,
                       letterSpacing: '0.06em',
                       textTransform: 'uppercase',
-                      color: '#9A9286',
+                      color: 'var(--jb-a-ink-muted)',
                       marginBottom: 12,
                     }}
                   >
@@ -365,7 +347,7 @@ export default function EmployerDashboard() {
                       fontSize: 34,
                       fontWeight: 600,
                       lineHeight: 1,
-                      color: '#1B1A16',
+                      color: 'var(--jb-a-ink)',
                       marginBottom: 8,
                     }}
                   >
@@ -383,20 +365,12 @@ export default function EmployerDashboard() {
                   >
                     {s.trend}
                   </div>
-                </div>
+                </Card>
               ))}
             </div>
 
             {/* FUNNEL */}
-            <div
-              style={{
-                background: '#FFFEFB',
-                border: '1px solid #E6DECF',
-                borderRadius: 18,
-                padding: 24,
-                marginBottom: 16,
-              }}
-            >
+            <Card style={{ padding: 24, marginBottom: 16 }}>
               <div
                 style={{
                   display: 'flex',
@@ -406,17 +380,17 @@ export default function EmployerDashboard() {
                 }}
               >
                 <h2 style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>Hiring funnel</h2>
-                <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: '#8A8378' }}>
+                <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: 'var(--jb-a-ink-muted)' }}>
                   All open roles · last 30 days
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                 {funnel.map((f) => (
                   <div key={f.label} style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                    <span style={{ width: 88, flexShrink: 0, fontSize: 13, fontWeight: 600, color: '#5A544A' }}>
+                    <span style={{ width: 88, flexShrink: 0, fontSize: 13, fontWeight: 600, color: 'var(--jb-a-ink-2)' }}>
                       {f.label}
                     </span>
-                    <div style={{ flex: 1, height: 34, background: '#F4EFE4', borderRadius: 8, overflow: 'hidden' }}>
+                    <div style={{ flex: 1, height: 34, background: 'var(--jb-a-control)', borderRadius: 8, overflow: 'hidden' }}>
                       <div
                         style={{
                           width: f.width,
@@ -434,7 +408,7 @@ export default function EmployerDashboard() {
                             fontFamily: 'var(--jb-font-mono)',
                             fontSize: 13,
                             fontWeight: 600,
-                            color: '#FFFFFF',
+                            color: 'var(--jb-a-accent-ink)',
                           }}
                         >
                           {f.count}
@@ -456,14 +430,14 @@ export default function EmployerDashboard() {
                   </div>
                 ))}
               </div>
-            </div>
+            </Card>
 
             {/* TWO COLUMN */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'stretch' }}>
               {/* LEFT */}
               <div style={{ flex: 1.5, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {/* JOBS NEEDING ATTENTION */}
-                <div style={{ background: '#FFFEFB', border: '1px solid #E6DECF', borderRadius: 18, padding: 22 }}>
+                <Card style={{ padding: 22 }}>
                   <div
                     style={{
                       display: 'flex',
@@ -475,7 +449,7 @@ export default function EmployerDashboard() {
                     <h2 style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>Jobs needing attention</h2>
                     <Link
                       href={appRoute('Employer Jobs.dc.html')}
-                      style={{ fontSize: 13, fontWeight: 600, color: '#4263EB', textDecoration: 'none' }}
+                      style={{ fontSize: 13, fontWeight: 600, color: 'var(--jb-a-accent)', textDecoration: 'none' }}
                     >
                       All jobs →
                     </Link>
@@ -496,39 +470,28 @@ export default function EmployerDashboard() {
                         }}
                       >
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 14.5, fontWeight: 700, color: '#1B1A16', marginBottom: 3 }}>
+                          <div style={{ fontSize: 14.5, fontWeight: 700, marginBottom: 3 }}>
                             {j.title}
                           </div>
-                          <div style={{ fontSize: 12.5, color: '#8A8378' }}>{j.meta}</div>
+                          <div style={{ fontSize: 12.5, color: 'var(--jb-a-ink-muted)' }}>{j.meta}</div>
                         </div>
-                        <span style={{ fontSize: 12.5, color: '#C9622E', flexShrink: 0 }}>{j.note}</span>
-                        <span
-                          style={{
-                            flexShrink: 0,
-                            fontFamily: 'var(--jb-font-mono)',
-                            fontSize: 11,
-                            fontWeight: 600,
-                            color: '#FFFFFF',
-                            background: '#4263EB',
-                            borderRadius: 999,
-                            padding: '3px 9px',
-                          }}
-                        >
+                        <span style={{ fontSize: 12.5, color: 'var(--jb-a-status-warn)', flexShrink: 0 }}>{j.note}</span>
+                        <Badge tone="neutral" style={{ background: 'var(--jb-a-accent)', color: 'var(--jb-a-accent-ink)' }}>
                           {j.newCount} new
-                        </span>
-                        <span style={{ color: '#C9BFAC', flexShrink: 0 }}>→</span>
+                        </Badge>
+                        <span style={{ color: 'var(--jb-a-ink-muted)', flexShrink: 0 }}>→</span>
                       </Link>
                     ))}
                     {jobs.length === 0 && (
-                      <div style={{ padding: '14px 0', fontSize: 13, color: '#8A8378' }}>
+                      <div style={{ padding: '14px 0', fontSize: 13, color: 'var(--jb-a-ink-muted)' }}>
                         No open jobs yet.
                       </div>
                     )}
                   </div>
-                </div>
+                </Card>
 
                 {/* RECENT ACTIVITY */}
-                <div style={{ background: '#FFFEFB', border: '1px solid #E6DECF', borderRadius: 18, padding: 22 }}>
+                <Card style={{ padding: 22 }}>
                   <h2 style={{ fontSize: 17, fontWeight: 700, margin: '0 0 16px' }}>Recent activity</h2>
                   <div style={{ display: 'flex', flexDirection: 'column' }}>
                     {activity.map((a, i) => (
@@ -551,16 +514,16 @@ export default function EmployerDashboard() {
                             {a.icon}
                           </span>
                           {a.connector && (
-                            <span style={{ width: 2, flex: 1, minHeight: 16, background: '#EFE8DA' }} />
+                            <span style={{ width: 2, flex: 1, minHeight: 16, background: 'var(--jb-a-line)' }} />
                           )}
                         </div>
                         <div style={{ paddingBottom: 15, flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 13.5, lineHeight: 1.5, color: '#3A352C' }}>{a.text}</div>
+                          <div style={{ fontSize: 13.5, lineHeight: 1.5, color: 'var(--jb-a-ink-2)' }}>{a.text}</div>
                           <div
                             style={{
                               fontFamily: 'var(--jb-font-mono)',
                               fontSize: 11,
-                              color: '#A79E8F',
+                              color: 'var(--jb-a-ink-muted)',
                               marginTop: 3,
                             }}
                           >
@@ -570,17 +533,17 @@ export default function EmployerDashboard() {
                       </div>
                     ))}
                     {activity.length === 0 && (
-                      <div style={{ fontSize: 13, color: '#8A8378' }}>
+                      <div style={{ fontSize: 13, color: 'var(--jb-a-ink-muted)' }}>
                         No recent activity.
                       </div>
                     )}
                   </div>
-                </div>
+                </Card>
               </div>
 
               {/* RIGHT: TODAY'S INTERVIEWS */}
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ background: '#FFFEFB', border: '1px solid #E6DECF', borderRadius: 18, padding: 22 }}>
+                <Card style={{ padding: 22 }}>
                   <div
                     style={{
                       display: 'flex',
@@ -592,7 +555,7 @@ export default function EmployerDashboard() {
                     <h2 style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>Today&rsquo;s interviews</h2>
                     <Link
                       href={appRoute('Employer Interviews.dc.html')}
-                      style={{ fontSize: 13, fontWeight: 600, color: '#4263EB', textDecoration: 'none' }}
+                      style={{ fontSize: 13, fontWeight: 600, color: 'var(--jb-a-accent)', textDecoration: 'none' }}
                     >
                       All →
                     </Link>
@@ -607,8 +570,8 @@ export default function EmployerDashboard() {
                           display: 'flex',
                           gap: 13,
                           padding: 14,
-                          background: '#FBF9F4',
-                          border: '1px solid #E6DECF',
+                          background: 'var(--jb-a-card-alt)',
+                          border: '1px solid var(--jb-a-line)',
                           borderRadius: 13,
                           textDecoration: 'none',
                         }}
@@ -619,19 +582,19 @@ export default function EmployerDashboard() {
                               fontFamily: 'var(--jb-font-mono)',
                               fontSize: 14,
                               fontWeight: 600,
-                              color: '#1B1A16',
+                              color: 'var(--jb-a-ink)',
                             }}
                           >
                             {iv.time}
                           </div>
-                          <div style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: '#A79E8F' }}>
+                          <div style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: 'var(--jb-a-ink-muted)' }}>
                             {iv.ampm}
                           </div>
                         </div>
-                        <div style={{ width: 1, background: '#E6DECF', flexShrink: 0 }} />
+                        <div style={{ width: 1, background: 'var(--jb-a-line)', flexShrink: 0 }} />
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
-                            <span style={{ fontSize: 14, fontWeight: 700, color: '#1B1A16' }}>{iv.name}</span>
+                            <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--jb-a-ink)' }}>{iv.name}</span>
                             <span
                               style={{
                                 fontFamily: 'var(--jb-font-mono)',
@@ -647,19 +610,19 @@ export default function EmployerDashboard() {
                               {iv.type}
                             </span>
                           </div>
-                          <div style={{ fontSize: 12.5, color: '#8A8378' }}>
+                          <div style={{ fontSize: 12.5, color: 'var(--jb-a-ink-muted)' }}>
                             {iv.req} · {iv.round}
                           </div>
                         </div>
                       </Link>
                     ))}
                     {interviews.length === 0 && (
-                      <div style={{ padding: '16px 4px', fontSize: 13, color: '#8A8378' }}>
+                      <div style={{ padding: '16px 4px', fontSize: 13, color: 'var(--jb-a-ink-muted)' }}>
                         No interviews scheduled today.
                       </div>
                     )}
                   </div>
-                </div>
+                </Card>
               </div>
             </div>
              </>
