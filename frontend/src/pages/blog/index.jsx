@@ -15,7 +15,7 @@ const CAT_DEFS = [
 ];
 
 const catStyle = (k) => {
-  if (k === 'STRATEGY') return { color: 'var(--jb-d-accent)', bg: 'var(--jb-d-accent-tint)', border: '#CDE9D6' };
+  if (k === 'STRATEGY') return { color: 'var(--jb-d-accent)', bg: 'var(--jb-d-accent-tint)', border: 'var(--jb-d-accent-tint)' };
   if (k === 'INTERVIEWS') return { color: '#7cc4ff', bg: 'rgba(124,196,255,0.12)', border: 'rgba(124,196,255,0.3)' };
   if (k === 'RÉSUMÉS') return { color: 'var(--jb-d-amber)', bg: '#FBF1E2', border: '#EAD9BE' };
   return { color: 'var(--jb-d-ink-70)', bg: '#F2ECE0', border: 'var(--jb-d-line-card)' };
@@ -101,7 +101,7 @@ export default function JobocateBlog() {
                     fontWeight: 600,
                     color: on ? 'var(--jb-d-bg)' : 'var(--jb-d-ink-85)',
                     background: on ? 'var(--jb-d-accent)' : 'var(--jb-d-panel)',
-                    border: `1px solid ${on ? '#1FA463' : 'var(--jb-d-line-card)'}`,
+                    border: `1px solid ${on ? 'var(--jb-d-accent)' : 'var(--jb-d-line-card)'}`,
                     borderRadius: 999,
                     padding: '8px 15px',
                     cursor: 'pointer',
@@ -125,7 +125,7 @@ export default function JobocateBlog() {
               <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#7cc4ff' }}>featured image</span>
             </div>
             <div style={{ padding: 36, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-              <span style={{ alignSelf: 'flex-start', fontFamily: 'var(--jb-font-mono)', fontSize: 11, fontWeight: 600, letterSpacing: '0.04em', color: 'var(--jb-d-accent)', background: 'var(--jb-d-accent-tint)', border: '1px solid #CDE9D6', padding: '3px 9px', borderRadius: 999, marginBottom: 16 }}>FEATURED · STRATEGY</span>
+              <span style={{ alignSelf: 'flex-start', fontFamily: 'var(--jb-font-mono)', fontSize: 11, fontWeight: 600, letterSpacing: '0.04em', color: 'var(--jb-d-accent)', background: 'var(--jb-d-accent-tint)', border: '1px solid var(--jb-d-accent-tint)', padding: '3px 9px', borderRadius: 999, marginBottom: 16 }}>FEATURED · STRATEGY</span>
               <h2 style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 400, fontSize: 30, lineHeight: 1.12, margin: '0 0 12px' }}>Why your onboarding wins belong on your résumé.</h2>
               <p style={{ fontSize: 15, lineHeight: 1.6, color: 'var(--jb-d-ink-70)', margin: '0 0 20px' }}>Hiring managers skim for impact, not tasks. How to reframe your work around the result that moved — with before-and-after examples.</p>
               <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>

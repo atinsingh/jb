@@ -31,7 +31,7 @@ const avatar = (a) =>
 const tagStyle = (k) =>
   k === 'employer'
     ? { label: 'EMPLOYER', color: '#7cc4ff', bg: 'rgba(124,196,255,0.12)', border: 'rgba(124,196,255,0.3)' }
-    : { label: 'JOB SEEKER', color: 'var(--jb-d-accent)', bg: 'var(--jb-d-accent-tint)', border: '#CDE9D6' };
+    : { label: 'JOB SEEKER', color: 'var(--jb-d-accent)', bg: 'var(--jb-d-accent-tint)', border: 'var(--jb-d-accent-tint)' };
 
 export default function CustomerStories() {
   const [filter, setFilter] = useState('all');

@@ -42,12 +42,12 @@ const COMPLIANCE = [
 const LOGOS = ['Atlassian', 'Shopify', 'Twilio', 'Dropbox', 'Zendesk'];
 
 const BARS = [
-  { c: '#DDEFE3', h: '30%' },
-  { c: '#CDEAD7', h: '48%' },
-  { c: '#A9DCBA', h: '62%' },
-  { c: '#7FCB99', h: '78%' },
-  { c: '#4FB97A', h: '88%' },
-  { c: '#1FA463', h: '100%' },
+  { c: '#E8EDFF', h: '30%' },
+  { c: '#D6DEFF', h: '48%' },
+  { c: '#B3C1FF', h: '62%' },
+  { c: '#8DA2F5', h: '78%' },
+  { c: '#5F7BF0', h: '88%' },
+  { c: '#3b5bff', h: '100%' },
 ];
 
 export default function Enterprise() {

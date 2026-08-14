@@ -286,7 +286,7 @@ export default function AutoApplyPage() {
                 <h3 style={{ fontFamily: 'var(--jb-font-display)', fontSize: 30, lineHeight: 1.1, color: 'var(--jb-d-ink)', margin: '0 0 24px' }}>{activeCap.headline}</h3>
                 {activeCap.rows.map((r) => (
                   <div key={r.title} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '15px 16px', background: 'var(--jb-d-footer)', border: '1px solid var(--jb-d-line-card)', borderRadius: 12, marginBottom: 9 }}>
-                    <span style={{ width: 34, height: 34, borderRadius: 9, background: '#0E2A1B', color: 'var(--jb-d-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--jb-font-mono)', fontSize: 12, fontWeight: 600, flexShrink: 0 }}>{r.k}</span>
+                    <span style={{ width: 34, height: 34, borderRadius: 9, background: 'var(--jb-d-panel)', color: 'var(--jb-d-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--jb-font-mono)', fontSize: 12, fontWeight: 600, flexShrink: 0 }}>{r.k}</span>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--jb-d-ink)' }}>{r.title}</div>
                       <div style={{ fontSize: 12.5, color: 'var(--jb-d-ink-55)' }}>{r.sub}</div>
