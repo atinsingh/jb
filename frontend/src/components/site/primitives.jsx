@@ -73,7 +73,7 @@ export function Display({ level = 2, size = 'lg', children, className = '', id }
       <style jsx>{`
         .jb-display {
           font-family: var(--jb-font-display);
-          font-weight: 400;
+          font-weight: 700;
           letter-spacing: -0.01em;
           color: inherit;
           margin: 0 0 var(--jb-space-4);

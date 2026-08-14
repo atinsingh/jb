@@ -82,8 +82,9 @@ export default function PublicLayout({ children, variant = 'candidate' }) {
           --jb-on-dark-muted: var(--jb-d-ink-55);
 
           /* On dark, the accent no longer needs a darkened variant for text —
-             #8fd6a3 is already 9.7:1 here, where the cream palette needed
-             --jb-accent-text to reach AA. They collapse to one value. */
+             --jb-d-accent is decorative-strength here (~5:1 on the darkest
+             stop, see tokens.css's header comment), same as the cream
+             palette's --jb-accent. They collapse to one value. */
           --jb-accent: var(--jb-d-accent);
           --jb-accent-text: var(--jb-d-accent);
           --jb-accent-strong: var(--jb-d-accent-hi);
@@ -114,16 +115,16 @@ export default function PublicLayout({ children, variant = 'candidate' }) {
            on the dark scale. Without this it inherits light mode's near-black
            ink and renders dark-on-dark. */
         html[data-jb-theme='light'] .jb-dark .jbfoot {
-          --jb-d-ink: #f2ecdb;
-          --jb-d-ink-85: rgba(242, 236, 219, 0.85);
-          --jb-d-ink-70: rgba(242, 236, 219, 0.7);
-          --jb-d-ink-65: rgba(242, 236, 219, 0.65);
-          --jb-d-ink-55: rgba(242, 236, 219, 0.55);
-          --jb-d-ink-45: rgba(242, 236, 219, 0.45);
-          --jb-d-accent: #8fd6a3;
-          --jb-d-line: rgba(242, 236, 219, 0.12);
-          --jb-d-line-card: rgba(242, 236, 219, 0.15);
-          --jb-d-focus: #8fd6a3;
+          --jb-d-ink: #f5f5f3;
+          --jb-d-ink-85: rgba(245, 245, 243, 0.85);
+          --jb-d-ink-70: rgba(245, 245, 243, 0.7);
+          --jb-d-ink-65: rgba(245, 245, 243, 0.65);
+          --jb-d-ink-55: rgba(245, 245, 243, 0.55);
+          --jb-d-ink-45: rgba(245, 245, 243, 0.45);
+          --jb-d-accent: #3b5bff;
+          --jb-d-line: rgba(245, 245, 243, 0.12);
+          --jb-d-line-card: rgba(245, 245, 243, 0.15);
+          --jb-d-focus: #3b5bff;
           --jb-ink: var(--jb-d-ink);
           --jb-ink-body: var(--jb-d-ink-70);
           --jb-ink-muted: var(--jb-d-ink-65);
@@ -140,7 +141,7 @@ export default function PublicLayout({ children, variant = 'candidate' }) {
         .jb-dark h2,
         .jb-dark h3 {
           font-family: var(--jb-font-display);
-          font-weight: 400;
+          font-weight: 700;
           letter-spacing: -0.01em;
         }
 
@@ -156,7 +157,8 @@ export default function PublicLayout({ children, variant = 'candidate' }) {
           color: var(--jb-d-bg);
         }
 
-        /* The cream palette's blue focus ring is invisible on #0d2418. */
+        /* The cream palette's --jb-focus is a different blue than --jb-d-focus,
+           so the dark surface uses its own token rather than assume they match. */
         .jb-dark a:focus-visible,
         .jb-dark button:focus-visible,
         .jb-dark input:focus-visible,

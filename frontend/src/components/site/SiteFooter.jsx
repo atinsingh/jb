@@ -158,7 +158,7 @@ export default function SiteFooter() {
         }
         .jbfoot__logo {
           font-family: var(--jb-font-display);
-          font-weight: 400;
+          font-weight: 700;
           font-size: 24px;
           letter-spacing: -0.02em;
           color: var(--jb-on-dark);

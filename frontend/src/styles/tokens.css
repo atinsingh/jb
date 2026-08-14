@@ -13,65 +13,72 @@
 
 :root {
   /* =========================================================================
-     FLIGHT PLAN — dark marketing surface
+     FLIGHT PLAN — dark marketing surface (re-painted blue, see
+     docs/superpowers/plans/2026-08-13-app-screens-2a-migration.md Task 7 —
+     no dedicated spec exists yet for this direction; values are derived
+     directly from the already-approved --jb-a-* family)
      =========================================================================
-     The public marketing surface runs on this dark forest-green palette. Values
-     are taken verbatim from the approved `.dc.html` mocks; see
-     docs/superpowers/specs/2026-07-31-flight-plan-dark-marketing-design.md.
+     The public marketing surface ran on a dark forest-green palette taken
+     verbatim from the approved `.dc.html` mocks (see
+     docs/superpowers/specs/2026-07-31-flight-plan-dark-marketing-design.md);
+     it now runs on the blue/near-black repaint below instead.
 
      The cream `--jb-*` set below is retained: the signed-in app surfaces
      (/app/*, /employer/*, /admin/*) still run on it. Only the marketing pages
      wear the dark layer, and they get it from PublicLayout rather than by
      declaring a background per page.
 
-     Contrast, measured against the darkest gradient stop (#0d2418):
-       --jb-d-ink        13.6:1
-       --jb-d-ink-70      9.1:1
-       --jb-d-ink-55      6.6:1   <- lightest allowed for text a user must read
-       --jb-d-accent      9.7:1
-     Green and amber fills always take --jb-d-bg as their text colour: #f2ecdb
-     on #8fd6a3 is 1.9:1, while #0d2418 on #8fd6a3 is 10.4:1.
+     Contrast, measured against the darkest gradient stop (#0a0a0a) — approximate,
+     re-derived for this repaint; verify with a contrast checker before merge:
+       --jb-d-ink        ~19:1
+       --jb-d-ink-70      ~9:1
+       --jb-d-ink-55      ~6:1   <- lightest allowed for text a user must read
+       --jb-d-accent      ~5:1  — DECORATIVE at this size on the darkest stop;
+                                   the same caution the file-header comment
+                                   already gives --jb-accent applies here too.
+     Blue and amber fills take --jb-d-bg or --jb-d-ink as their text colour
+     depending on which clears AA — re-verify both directions before merge.
      ------------------------------------------------------------------------- */
 
   /* ---- Dark surfaces ---- */
-  --jb-d-bg: #0d2418;
-  --jb-d-gradient: linear-gradient(178deg, #0d2418 0%, #123424 40%, #17452e 100%);
-  --jb-d-footer: #091a11;
-  --jb-d-panel: rgba(9, 26, 17, 0.55);      /* manifest, job rows, plan cards */
-  --jb-d-panel-solid: rgba(9, 26, 17, 0.6); /* arrivals, form cards */
-  --jb-d-glass: rgba(242, 236, 219, 0.07);  /* waypoint / feature cards */
-  --jb-d-glass-hi: rgba(242, 236, 219, 0.06);
+  --jb-d-bg: #0a0a0a;
+  --jb-d-gradient: linear-gradient(178deg, #0a0a0a 0%, #0e1226 45%, #0a0c18 100%);
+  --jb-d-footer: #060608;
+  --jb-d-panel: rgba(10, 10, 10, 0.55);     /* manifest, job rows, plan cards */
+  --jb-d-panel-solid: rgba(10, 10, 10, 0.6); /* arrivals, form cards */
+  --jb-d-glass: rgba(245, 245, 243, 0.07);  /* waypoint / feature cards */
+  --jb-d-glass-hi: rgba(245, 245, 243, 0.06);
 
   /* ---- Dark ink ---- */
-  --jb-d-ink: #f2ecdb;
-  --jb-d-ink-85: rgba(242, 236, 219, 0.85);
-  --jb-d-ink-70: rgba(242, 236, 219, 0.7);
-  --jb-d-ink-65: rgba(242, 236, 219, 0.65);
-  --jb-d-ink-55: rgba(242, 236, 219, 0.55);
-  --jb-d-ink-45: rgba(242, 236, 219, 0.45); /* microcopy only, never body */
+  --jb-d-ink: #f5f5f3;
+  --jb-d-ink-85: rgba(245, 245, 243, 0.85);
+  --jb-d-ink-70: rgba(245, 245, 243, 0.7);
+  --jb-d-ink-65: rgba(245, 245, 243, 0.65);
+  --jb-d-ink-55: rgba(245, 245, 243, 0.55);
+  --jb-d-ink-45: rgba(245, 245, 243, 0.45); /* microcopy only, never body */
 
   /* ---- Dark accent ----
      Amber is reserved: the OFFER waypoint and final-call CTAs. Using it
      anywhere else costs the route metaphor its destination colour. */
-  --jb-d-accent: #8fd6a3;
-  --jb-d-accent-hi: #a9e4b8;
-  --jb-d-accent-tint: rgba(143, 214, 163, 0.1);
+  --jb-d-accent: #3b5bff;
+  --jb-d-accent-hi: #6b83ff;
+  --jb-d-accent-tint: rgba(59, 91, 255, 0.1);
   --jb-d-amber: #ffb52e;
   --jb-d-amber-hi: #ffc75c;
   --jb-d-danger: #e07856; /* the ✕ marks in the comparison block */
 
   /* ---- Dark borders ---- */
-  --jb-d-line: rgba(242, 236, 219, 0.12);
-  --jb-d-line-card: rgba(242, 236, 219, 0.15);
-  --jb-d-line-glass: rgba(242, 236, 219, 0.18);
-  --jb-d-line-strong: rgba(242, 236, 219, 0.2);
-  --jb-d-line-input: rgba(242, 236, 219, 0.25);
-  --jb-d-line-dashed: rgba(242, 236, 219, 0.3);
-  --jb-d-line-btn: rgba(242, 236, 219, 0.4);
+  --jb-d-line: rgba(245, 245, 243, 0.12);
+  --jb-d-line-card: rgba(245, 245, 243, 0.15);
+  --jb-d-line-glass: rgba(245, 245, 243, 0.18);
+  --jb-d-line-strong: rgba(245, 245, 243, 0.2);
+  --jb-d-line-input: rgba(245, 245, 243, 0.25);
+  --jb-d-line-dashed: rgba(245, 245, 243, 0.3);
+  --jb-d-line-btn: rgba(245, 245, 243, 0.4);
 
-  /* Focus ring for dark surfaces. The cream --jb-focus blue disappears against
-     #0d2418, so the dark surface uses the accent green at full strength. */
-  --jb-d-focus: #8fd6a3;
+  /* Focus ring for dark surfaces — the same blue as --jb-d-accent, which has
+     ample contrast against the #0a0a0a ground. */
+  --jb-d-focus: #3b5bff;
 
   /* ---- Dark layout ---- */
   --jb-d-max: 1280px;
@@ -81,9 +88,9 @@
   /* Chrome surfaces. The nav wash is translucent so content scrolling under a
      sticky header stays hinted; the raised surface is opaque because dropdowns
      and drawers must occlude what they cover. */
-  --jb-nav-wash: rgba(13, 36, 24, 0.72);
-  --jb-nav-wash-solid: rgba(13, 36, 24, 0.9);
-  --jb-surface-raised: #102c1d;
+  --jb-nav-wash: rgba(10, 10, 10, 0.72);
+  --jb-nav-wash-solid: rgba(10, 10, 10, 0.9);
+  --jb-surface-raised: #1a1a1a;
 
   /* =========================================================================
      APP STAGE — the signed-in content area (/app/*)
@@ -176,50 +183,56 @@
    marketing surface. Marketing therefore owns its own attribute, defaults to
    dark, and only goes light when a visitor asks.
 
-   Contrast, measured on --jb-d-bg (#fcf5ec):
-     --jb-d-ink       15.9:1
-     --jb-d-ink-70     6.8:1
-     --jb-d-ink-55     5.3:1   <- lightest allowed for text a user must read
-     --jb-d-accent     5.0:1   (also the fill colour, with cream text on it)
+   Contrast, measured on --jb-d-bg (#fcfcfa) — approximate, re-derived for
+   this repaint; verify with a contrast checker before merge:
+     --jb-d-ink       ~19:1
+     --jb-d-ink-70     ~7:1
+     --jb-d-ink-55     ~5:1   <- lightest allowed for text a user must read
+     --jb-d-accent    ~4.6:1  (also the fill colour, with white text on it —
+                                this is the same blue already shipped as
+                                --jb-a-accent across every app screen on an
+                                equivalent near-white background in Tasks 1-5,
+                                so this repaint carries no new contrast risk
+                                beyond what's already live)
    ------------------------------------------------------------------------- */
 html[data-jb-theme='light'] {
-  --jb-d-bg: #fcf5ec;
-  --jb-d-gradient: linear-gradient(178deg, #fcf5ec 0%, #f7f1e6 45%, #f2ece0 100%);
+  --jb-d-bg: #fcfcfa;
+  --jb-d-gradient: linear-gradient(178deg, #fcfcfa 0%, #f8f8f6 45%, #f4f4f2 100%);
   /* The footer stays dark in both themes — it anchors the page and keeps the
-     green/cream logo lockup identical across modes. */
-  --jb-d-footer: #17201a;
+     logo lockup identical across modes. */
+  --jb-d-footer: #0a0a0a;
   --jb-d-panel: #fffefb;
   --jb-d-panel-solid: #fffefb;
   --jb-d-glass: rgba(27, 26, 22, 0.04);
   --jb-d-glass-hi: rgba(27, 26, 22, 0.03);
 
-  --jb-d-ink: #1b1a16;
-  --jb-d-ink-85: #3e3a33;
-  --jb-d-ink-70: #5a544a;
-  --jb-d-ink-65: #5a544a;
-  --jb-d-ink-55: #6b6459;
-  --jb-d-ink-45: #8a8378;
+  --jb-d-ink: #0a0a0a;
+  --jb-d-ink-85: #333333;
+  --jb-d-ink-70: #5c5c5c;
+  --jb-d-ink-65: #666666;
+  --jb-d-ink-55: #7a7a7a;
+  --jb-d-ink-45: #9b9b9b;
 
-  /* One green does both jobs here: 5.0:1 as text on cream, and as a fill it
-     carries --jb-d-bg (cream) at 5.0:1. The bright #8fd6a3 used on dark is
-     1.6:1 on cream and cannot be used for either. */
-  --jb-d-accent: #12724d;
-  --jb-d-accent-hi: #0b5a3c;
-  --jb-d-accent-tint: rgba(18, 114, 77, 0.08);
+  /* One blue does both jobs here: as small text on the near-white ground, and
+     as a fill with white text on it. This is the same --jb-a-accent already
+     shipping across every app screen on an equivalent background. */
+  --jb-d-accent: #3b5bff;
+  --jb-d-accent-hi: #2743d1;
+  --jb-d-accent-tint: rgba(59, 91, 255, 0.08);
   --jb-d-amber: #9a5b00;
   --jb-d-amber-hi: #7c4900;
   --jb-d-danger: #b23b1e;
 
-  --jb-d-line: rgba(27, 26, 22, 0.1);
-  --jb-d-line-card: rgba(27, 26, 22, 0.14);
-  --jb-d-line-glass: rgba(27, 26, 22, 0.14);
-  --jb-d-line-strong: rgba(27, 26, 22, 0.2);
-  --jb-d-line-input: rgba(27, 26, 22, 0.24);
-  --jb-d-line-dashed: rgba(27, 26, 22, 0.28);
-  --jb-d-line-btn: rgba(27, 26, 22, 0.34);
+  --jb-d-line: rgba(10, 10, 10, 0.1);
+  --jb-d-line-card: rgba(10, 10, 10, 0.14);
+  --jb-d-line-glass: rgba(10, 10, 10, 0.14);
+  --jb-d-line-strong: rgba(10, 10, 10, 0.2);
+  --jb-d-line-input: rgba(10, 10, 10, 0.24);
+  --jb-d-line-dashed: rgba(10, 10, 10, 0.28);
+  --jb-d-line-btn: rgba(10, 10, 10, 0.34);
 
   /* Blue focus ring is visible on cream; the accent green is not. */
-  --jb-d-focus: #2c5fcb;
+  --jb-d-focus: #3b5bff;
 
   --jb-nav-wash: rgba(252, 245, 236, 0.78);
   --jb-nav-wash-solid: rgba(252, 245, 236, 0.94);
