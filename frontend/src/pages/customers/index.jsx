@@ -109,7 +109,7 @@ export default function CustomerStories() {
                 </div>
               </div>
             </div>
-            <div style={{ position: 'relative', background: 'repeating-linear-gradient(135deg, #1E2436, #1E2436 18px, #232A40 18px, #232A40 36px)', minHeight: 320, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ position: 'relative', background: 'repeating-linear-gradient(135deg, var(--jb-a-accent-on-dark-bg), var(--jb-a-accent-on-dark-bg) 18px, #232A40 18px, #232A40 36px)', minHeight: 320, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#5B6A92' }}>customer photo</span>
             </div>
           </Link>

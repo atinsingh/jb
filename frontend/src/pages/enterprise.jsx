@@ -45,9 +45,9 @@ const BARS = [
   { c: '#E8EDFF', h: '30%' },
   { c: '#D6DEFF', h: '48%' },
   { c: '#B3C1FF', h: '62%' },
-  { c: '#8DA2F5', h: '78%' },
+  { c: 'var(--jb-a-accent-on-dark)', h: '78%' },
   { c: '#5F7BF0', h: '88%' },
-  { c: '#3b5bff', h: '100%' },
+  { c: 'var(--jb-d-accent)', h: '100%' },
 ];
 
 export default function Enterprise() {
@@ -136,7 +136,7 @@ export default function Enterprise() {
                 Outplacement that lands
                 <br />
                 your people on their{' '}
-                <span style={{ background: 'linear-gradient(transparent 56%, rgba(31,164,99,0.32) 56%)', padding: '0 2px' }}>
+                <span style={{ background: 'linear-gradient(transparent 56%, rgba(59,91,255,0.32) 56%)', padding: '0 2px' }}>
                   feet.
                 </span>
               </h1>

@@ -24,9 +24,9 @@ export default function Logo({
   // The bracket reads as a frame without competing with the wordmark; the hook
   // carries the brand accent. Values track the --jb-a-* system so the mark stays
   // in step with the product's chrome. On dark surfaces the hook uses a lifted
-  // blue: the brand #3b5bff is too dark to read confidently against near-black.
+  // blue: the brand accent is too dark to read confidently against near-black.
   const bracket = dark ? 'rgba(245, 245, 243, 0.65)' : '#B0A79A';
-  const hook = accent || (dark ? '#8DA2F5' : 'var(--jb-a-accent)');
+  const hook = accent || (dark ? 'var(--jb-a-accent-on-dark)' : 'var(--jb-a-accent)');
   const word = dark ? 'var(--jb-a-invert-ink)' : 'var(--jb-a-ink)';
 
   return (

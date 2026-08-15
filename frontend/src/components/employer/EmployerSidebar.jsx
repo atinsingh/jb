@@ -121,7 +121,7 @@ const Glyph = {
 
 /* --------------------------------------------------------------- data --- */
 // command palette destinations (mirrors the dc Component.destinations())
-const I_TINT = '#1E2438', I_INK = '#8DA2F5';
+const I_TINT = '#1E2438', I_INK = 'var(--jb-a-accent-on-dark)';
 const N_TINT = '#24221B', N_INK = '#B8B1A4';
 const G_TINT = '#1E2D24', G_INK = '#5BD08C';
 
@@ -262,7 +262,7 @@ export default function EmployerSidebar({ active = 'dashboard' }) {
     return (
       <Link href={appRoute(it.dc)} title={it.label} className="em-nav" style={navStyle(on, ai)}>
         <span style={{ position: 'absolute', left: -14, top: 9, bottom: 9, width: 3, borderRadius: '0 3px 3px 0', background: on ? accent : 'transparent' }} />
-        <span style={{ flexShrink: 0, display: 'flex', color: on ? (ai ? '#5BD08C' : '#8DA2F5') : (ai ? '#5A8A6E' : '#7A7367') }}>{Glyph[it.glyph]}</span>
+        <span style={{ flexShrink: 0, display: 'flex', color: on ? (ai ? '#5BD08C' : 'var(--jb-a-accent-on-dark)') : (ai ? '#5A8A6E' : '#7A7367') }}>{Glyph[it.glyph]}</span>
         {wide && <span style={{ flex: 1 }}>{it.label}</span>}
         {it.badge && wide && (
           <span style={{ flexShrink: 0, fontFamily: 'var(--jb-font-mono)', fontSize: 11, fontWeight: 600, color: '#FFFFFF', background: accent, borderRadius: 999, padding: '2px 7px' }}>{it.badge}</span>
@@ -370,13 +370,13 @@ export default function EmployerSidebar({ active = 'dashboard' }) {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: narrow ? 'center' : 'space-between', gap: 8, padding: '18px 14px 16px' }}>
           {wide && (
             <Link href={appRoute('Employer Dashboard.dc.html')} style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 9 }}>
-              <Logo theme="dark" size={24} accent="#8DA2F5" />
-              <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, fontWeight: 600, letterSpacing: '0.12em', color: '#8DA2F5', background: '#1E2438', border: '1px solid #2E3A63', borderRadius: 5, padding: '3px 6px' }}>RECRUITER</span>
+              <Logo theme="dark" size={24} />
+              <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, fontWeight: 600, letterSpacing: '0.12em', color: 'var(--jb-a-accent-on-dark)', background: '#1E2438', border: '1px solid #2E3A63', borderRadius: 5, padding: '3px 6px' }}>RECRUITER</span>
             </Link>
           )}
           {narrow && (
             <Link href={appRoute('Employer Dashboard.dc.html')} aria-label="Jobocate home" style={{ display: 'flex' }}>
-              <Logo theme="dark" size={26} mark accent="#8DA2F5" />
+              <Logo theme="dark" size={26} mark />
             </Link>
           )}
           <div style={{ display: 'flex', gap: 6 }}>
@@ -444,7 +444,7 @@ export default function EmployerSidebar({ active = 'dashboard' }) {
               <div style={{ fontSize: 13.5, lineHeight: 1.5, color: '#D8D2C4', marginBottom: 12 }}>
                 Autopilot, Copilot, and the Sourcing Agent help you screen and reach candidates faster.
               </div>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: '#8DA2F5' }}>See plans <span>→</span></span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: 'var(--jb-a-accent-on-dark)' }}>See plans <span>→</span></span>
             </Link>
           )}
 
@@ -508,7 +508,7 @@ export default function EmployerSidebar({ active = 'dashboard' }) {
           <div onClick={(e) => e.stopPropagation()} style={{ position: 'fixed', left: mobile ? 14 : collapsed ? 84 : 260, top: 84, width: 340, maxWidth: '88vw', background: '#1A1813', border: '1px solid #2C2A22', borderRadius: 16, boxShadow: '0 40px 80px -30px rgba(0,0,0,0.7)', overflow: 'hidden', animation: 'empop 0.18s ease' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '15px 18px', borderBottom: '1px solid #2C2A22' }}>
               <span style={{ fontSize: 15, fontWeight: 700, color: '#FBF8F1' }}>Notifications</span>
-              <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: '#8DA2F5' }}>{NOTIFS.length} new</span>
+              <span style={{ fontFamily: 'var(--jb-font-mono)', fontSize: 11, color: 'var(--jb-a-accent-on-dark)' }}>{NOTIFS.length} new</span>
             </div>
             <div style={{ maxHeight: '60vh', overflowY: 'auto' }}>
               {NOTIFS.map((n, i) => (

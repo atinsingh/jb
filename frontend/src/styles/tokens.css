@@ -119,6 +119,13 @@
   --jb-a-accent-ink: #ffffff;
   --jb-a-accent-2: #22c55e;
   --jb-a-accent-2-ink: #ffffff;
+
+  /* Accent for DARK surfaces — the app rail, the pre-auth brand panels, the
+     logo mark on dark. --jb-a-accent (#3b5bff) is too dark to read confidently
+     against a near-black ground, so these surfaces get a lifted blue. Naming
+     follows this file's existing --jb-*-on-dark convention. */
+  --jb-a-accent-on-dark: #8DA2F5;
+  --jb-a-accent-on-dark-bg: #1E2436; /* blue-tinted dark tile behind it */
   --jb-a-tint: #eafaf0;
   --jb-a-tint-line: #b9ecc9;
   --jb-a-blue: #5b7fb5;

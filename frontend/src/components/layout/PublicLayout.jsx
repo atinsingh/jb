@@ -121,10 +121,10 @@ export default function PublicLayout({ children, variant = 'candidate' }) {
           --jb-d-ink-65: rgba(245, 245, 243, 0.65);
           --jb-d-ink-55: rgba(245, 245, 243, 0.55);
           --jb-d-ink-45: rgba(245, 245, 243, 0.45);
-          --jb-d-accent: #3b5bff;
+          --jb-d-accent: var(--jb-a-accent);
           --jb-d-line: rgba(245, 245, 243, 0.12);
           --jb-d-line-card: rgba(245, 245, 243, 0.15);
-          --jb-d-focus: #3b5bff;
+          --jb-d-focus: var(--jb-a-accent);
           --jb-ink: var(--jb-d-ink);
           --jb-ink-body: var(--jb-d-ink-70);
           --jb-ink-muted: var(--jb-d-ink-65);

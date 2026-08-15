@@ -118,8 +118,8 @@ export default function AppSignUp() {
     : 'radial-gradient(circle at 82% 8%, rgba(66,99,235,0.34), transparent 55%), radial-gradient(circle at 8% 100%, rgba(66,99,235,0.18), transparent 50%)';
   // On-dark decorative accent — mirrors /app/login's accentColor, which uses
   // --jb-a-accent-2 (green) for the candidate side of its own dark panel.
-  const kickerColor = seeker ? 'var(--jb-a-accent-2)' : '#8DA2F5';
-  const perkIconStyle = seeker ? { background: '#1E2D24', color: 'var(--jb-a-accent-2)' } : { background: '#1E2436', color: '#8DA2F5' };
+  const kickerColor = seeker ? 'var(--jb-a-accent-2)' : 'var(--jb-a-accent-on-dark)';
+  const perkIconStyle = seeker ? { background: '#1E2D24', color: 'var(--jb-a-accent-2)' } : { background: 'var(--jb-a-accent-on-dark-bg)', color: 'var(--jb-a-accent-on-dark)' };
   const brandKicker = seeker ? 'Free to start' : 'Free to post your first role';
   const brandHeadline = seeker ? 'Set it up once. Wake up to interviews.' : 'Post once. Wake up to a shortlist.';
   const perks = seeker

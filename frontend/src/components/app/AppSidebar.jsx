@@ -129,19 +129,19 @@ const Glyph = {
 
 /* --------------------------------------------------------------- data --- */
 const DESTINATIONS = [
-  { key: 'dashboard', label: 'Dashboard', hint: 'Your daily overview', dc: 'App Dashboard.dc.html', tag: 'DB', tint: '#EAF6EE', ink: '#157A49' },
+  { key: 'dashboard', label: 'Dashboard', hint: 'Your daily overview', dc: 'App Dashboard.dc.html', tag: 'DB', tint: 'var(--jb-a-avatar-blue-bg)', ink: 'var(--jb-a-accent)' },
   { key: 'matches', label: 'Job Matches', hint: 'Roles ranked by fit', dc: 'App Matches.dc.html', tag: 'JM', tint: '#24221B', ink: '#B8B1A4' },
-  { key: 'job-profiles', label: 'Job Profiles', hint: 'What you\'re looking for, and where', dc: 'App Job Profiles.dc.html', tag: 'JP', tint: '#EAF6EE', ink: '#157A49' },
+  { key: 'job-profiles', label: 'Job Profiles', hint: 'What you\'re looking for, and where', dc: 'App Job Profiles.dc.html', tag: 'JP', tint: 'var(--jb-a-avatar-blue-bg)', ink: 'var(--jb-a-accent)' },
   { key: 'saved', label: 'Saved Jobs', hint: 'Roles you bookmarked', dc: 'App Saved.dc.html', tag: 'SV', tint: '#24221B', ink: '#B8B1A4' },
   { key: 'tracker', label: 'Applications', hint: 'Your pipeline board', dc: 'App Tracker.dc.html', tag: 'AP', tint: '#24221B', ink: '#B8B1A4' },
-  { key: 'offers', label: 'Offers', hint: 'Compare your offers', dc: 'App Offers.dc.html', tag: 'OF', tint: '#EAF6EE', ink: '#157A49' },
+  { key: 'offers', label: 'Offers', hint: 'Compare your offers', dc: 'App Offers.dc.html', tag: 'OF', tint: 'var(--jb-a-avatar-blue-bg)', ink: 'var(--jb-a-accent)' },
   { key: 'auto', label: 'Auto-Apply', hint: 'Automation queue', dc: 'App Auto-Apply.dc.html', tag: 'AA', tint: '#24221B', ink: '#B8B1A4' },
   { key: 'resume', label: 'Resume', hint: 'Editor & ATS score', dc: 'App Resume.dc.html', tag: 'RB', tint: '#24221B', ink: '#B8B1A4' },
   { key: 'interview', label: 'Interview Prep', hint: 'Practice & readiness', dc: 'App Interview.dc.html', tag: 'IP', tint: '#24221B', ink: '#B8B1A4' },
-  { key: 'mock', label: 'Start mock interview', hint: 'Run a practice session', dc: 'App Mock Interview.dc.html', tag: '▶', tint: '#EAF6EE', ink: '#157A49' },
+  { key: 'mock', label: 'Start mock interview', hint: 'Run a practice session', dc: 'App Mock Interview.dc.html', tag: '▶', tint: 'var(--jb-a-avatar-blue-bg)', ink: 'var(--jb-a-accent)' },
   { key: 'live', label: 'Live Interview', hint: 'In-call copilot', dc: 'App Live Interview.dc.html', tag: 'LV', tint: '#3A2723', ink: '#E89A8E' },
-  { key: 'concierge', label: 'Concierge', hint: 'Your career coach', dc: 'App Concierge.dc.html', tag: 'CC', tint: '#1E2D24', ink: '#5BD08C' },
-  { key: 'messages', label: 'Messages', hint: 'Chat with your concierge', dc: 'App Messages.dc.html', tag: 'MS', tint: '#1E2D24', ink: '#5BD08C' },
+  { key: 'concierge', label: 'Concierge', hint: 'Your career coach', dc: 'App Concierge.dc.html', tag: 'CC', tint: 'var(--jb-a-accent-on-dark-bg)', ink: 'var(--jb-a-accent-on-dark)' },
+  { key: 'messages', label: 'Messages', hint: 'Chat with your concierge', dc: 'App Messages.dc.html', tag: 'MS', tint: 'var(--jb-a-accent-on-dark-bg)', ink: 'var(--jb-a-accent-on-dark)' },
   { key: 'company', label: 'Company', hint: 'Company profile', dc: 'App Company.dc.html', tag: 'Co', tint: '#24221B', ink: '#B8B1A4' },
   { key: 'settings', label: 'Settings', hint: 'Account & billing', dc: 'App Settings.dc.html', tag: 'SE', tint: '#24221B', ink: '#B8B1A4' },
   { key: 'spec', label: 'App Spec', hint: 'Product specification', dc: 'Jobocate App Spec.dc.html', tag: 'DOC', tint: '#24221B', ink: '#B8B1A4' },
@@ -203,13 +203,13 @@ function NavItem({ it, active, wide, narrow, navClass, showTip, hideTip }) {
           }
         : {})}
     >
-      <span className="absolute left-[-14px] top-[9px] bottom-[9px] w-[3px] rounded-[0_3px_3px_0]" style={{ background: on ? '#8DA2F5' : 'transparent' }} />
-      <span className="flex-shrink-0 flex" style={{ color: on ? '#8DA2F5' : '#7A7367' }}>{Glyph[it.glyph]}</span>
+      <span className="absolute left-[-14px] top-[9px] bottom-[9px] w-[3px] rounded-[0_3px_3px_0]" style={{ background: on ? 'var(--jb-a-accent-on-dark)' : 'transparent' }} />
+      <span className="flex-shrink-0 flex" style={{ color: on ? 'var(--jb-a-accent-on-dark)' : '#7A7367' }}>{Glyph[it.glyph]}</span>
       {wide && <span className="flex-1">{it.label}</span>}
       {it.badge && wide && (
-        <span className="flex-shrink-0 font-mono text-[11px] font-semibold rounded-full px-[7px] py-[2px]" style={{ color: '#0a0a0a', background: '#8DA2F5' }}>{it.badge}</span>
+        <span className="flex-shrink-0 font-mono text-[11px] font-semibold rounded-full px-[7px] py-[2px]" style={{ color: '#0a0a0a', background: 'var(--jb-a-accent-on-dark)' }}>{it.badge}</span>
       )}
-      {it.badge && narrow && <span className="absolute top-2 right-2 w-[7px] h-[7px] rounded-full border-[1.5px] border-jb-deep" style={{ background: '#8DA2F5' }} />}
+      {it.badge && narrow && <span className="absolute top-2 right-2 w-[7px] h-[7px] rounded-full border-[1.5px] border-jb-deep" style={{ background: 'var(--jb-a-accent-on-dark)' }} />}
       {it.live && wide && (
         <span className="flex-shrink-0 font-mono text-[11px] font-semibold tracking-[0.06em] text-[#E1786A] border border-[#4A332E] rounded-full px-1.5 py-[2px]">LIVE</span>
       )}
@@ -317,7 +317,7 @@ export default function AppSidebar({ active = 'dashboard' }) {
     [
       'jb-nav relative flex items-center gap-3 rounded-[11px] text-[14.5px] no-underline transition-colors hover:bg-[#221F18]',
       wide ? 'justify-start w-auto h-auto m-0 px-3 py-2.5' : 'justify-center w-[46px] h-[46px] mx-auto p-0',
-      on ? 'font-bold text-[#FBF8F1] bg-[rgba(31,164,99,0.13)]' : 'font-medium text-[#B8B1A4] bg-transparent',
+      on ? 'font-bold text-[#FBF8F1] bg-[var(--jb-a-glow-accent)]' : 'font-medium text-[#B8B1A4] bg-transparent',
     ].join(' ');
 
   const showTip = (el, it) => {
@@ -392,7 +392,7 @@ export default function AppSidebar({ active = 'dashboard' }) {
             {wide && (
               <button onClick={() => setNotifOpen((n) => !n)} title="Notifications" aria-label="Notifications" className={`${ICON_BTN} relative`}>
                 ◔
-                <span className="absolute top-[5px] right-[5px] w-1.5 h-1.5 rounded-full border-[1.5px] border-[#1E1C15]" style={{ background: '#8DA2F5' }} />
+                <span className="absolute top-[5px] right-[5px] w-1.5 h-1.5 rounded-full border-[1.5px] border-[#1E1C15]" style={{ background: 'var(--jb-a-accent-on-dark)' }} />
               </button>
             )}
             {!mobile && (
@@ -434,7 +434,7 @@ export default function AppSidebar({ active = 'dashboard' }) {
 
           {wide && (
             <Link href={appRoute('App Auto-Apply.dc.html')} className="mt-[22px] p-4 border border-[#2C2A22] rounded-[14px] bg-[linear-gradient(160deg,#1E1C15,#15140F)] block no-underline">
-              <div className="font-mono text-[11px] tracking-[0.1em] uppercase mb-[7px]" style={{ color: '#8DA2F5' }}>Auto-apply</div>
+              <div className="font-mono text-[11px] tracking-[0.1em] uppercase mb-[7px]" style={{ color: 'var(--jb-a-accent-on-dark)' }}>Auto-apply</div>
 
               {/* A meter with no data is not a meter. The user record carries no
                   autoApply* credit fields, so this rendered "— / — this week"
@@ -444,7 +444,7 @@ export default function AppSidebar({ active = 'dashboard' }) {
               {credits.limit === '—' ? (
                 <div className="text-[13px] text-[#CFC8B8] leading-snug">
                   Let Jobocate prepare applications for your best matches.
-                  <span className="block mt-1.5 font-semibold" style={{ color: '#8DA2F5' }}>Set it up →</span>
+                  <span className="block mt-1.5 font-semibold" style={{ color: 'var(--jb-a-accent-on-dark)' }}>Set it up →</span>
                 </div>
               ) : (
                 <>
@@ -454,7 +454,7 @@ export default function AppSidebar({ active = 'dashboard' }) {
                   </div>
                   <div className="h-[5px] rounded-full bg-[#2C2A22] overflow-hidden">
                     {/* width is data-driven (percent) → inline */}
-                    <div className="h-full transition-[width] duration-[400ms]" style={{ background: '#8DA2F5', width: `${credits.pct}%` }} />
+                    <div className="h-full transition-[width] duration-[400ms]" style={{ background: 'var(--jb-a-accent-on-dark)', width: `${credits.pct}%` }} />
                   </div>
                 </>
               )}
@@ -464,15 +464,15 @@ export default function AppSidebar({ active = 'dashboard' }) {
           <div className="flex-1 min-h-[18px]" />
 
           <Link href={appRoute('App Settings.dc.html')} title="Settings" className={navClass(settingsOn)}>
-            <span className="absolute left-[-14px] top-[9px] bottom-[9px] w-[3px] rounded-[0_3px_3px_0]" style={{ background: settingsOn ? '#8DA2F5' : 'transparent' }} />
-            <span className="flex-shrink-0 flex" style={{ color: settingsOn ? '#8DA2F5' : '#7A7367' }}>{Glyph.settings}</span>
+            <span className="absolute left-[-14px] top-[9px] bottom-[9px] w-[3px] rounded-[0_3px_3px_0]" style={{ background: settingsOn ? 'var(--jb-a-accent-on-dark)' : 'transparent' }} />
+            <span className="flex-shrink-0 flex" style={{ color: settingsOn ? 'var(--jb-a-accent-on-dark)' : '#7A7367' }}>{Glyph.settings}</span>
             {wide && <span>Settings</span>}
           </Link>
 
           {wide ? (
             <div className="flex items-center gap-[11px] px-2.5 pt-3 pb-1 mt-2 border-t border-[#2C2A22]">
               <Link href={appRoute('App Settings.dc.html')} className="flex items-center gap-[11px] flex-1 min-w-0 no-underline">
-                <span className="w-9 h-9 flex-shrink-0 rounded-full flex items-center justify-center font-bold text-[13px]" style={{ background: '#8DA2F5', color: '#0a0a0a' }}>{initials}</span>
+                <span className="w-9 h-9 flex-shrink-0 rounded-full flex items-center justify-center font-bold text-[13px]" style={{ background: 'var(--jb-a-accent-on-dark)', color: '#0a0a0a' }}>{initials}</span>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold text-[#FBF8F1] whitespace-nowrap overflow-hidden text-ellipsis">{displayName}</div>
                   <div className="text-[11.5px] text-jb-ink-subtle whitespace-nowrap overflow-hidden text-ellipsis">{planLabel}</div>
@@ -484,7 +484,7 @@ export default function AppSidebar({ active = 'dashboard' }) {
             </div>
           ) : (
             <div className="flex flex-col items-center gap-2 pt-3 pb-0.5 mt-2 border-t border-[#2C2A22]">
-              <Link href={appRoute('App Settings.dc.html')} title={`${displayName} · ${planLabel}`} className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-[13px] no-underline" style={{ background: '#8DA2F5', color: '#0a0a0a' }}>{initials}</Link>
+              <Link href={appRoute('App Settings.dc.html')} title={`${displayName} · ${planLabel}`} className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-[13px] no-underline" style={{ background: 'var(--jb-a-accent-on-dark)', color: '#0a0a0a' }}>{initials}</Link>
               <button type="button" onClick={() => auth.logout && auth.logout()} title="Log out" aria-label="Log out" className="flex items-center justify-center w-8 h-8 rounded-lg border border-[#2C2A22] bg-transparent text-jb-ink-subtle cursor-pointer">
                 <svg {...svgProps}><path d="M15 12H4" /><path d="M8 8l-4 4 4 4" /><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" /></svg>
               </button>
@@ -527,7 +527,7 @@ export default function AppSidebar({ active = 'dashboard' }) {
           <div onClick={(e) => e.stopPropagation()} className={`fixed top-[84px] w-[340px] max-w-[88vw] bg-[#1A1813] border border-[#2C2A22] rounded-2xl shadow-[0_40px_80px_-30px_rgba(0,0,0,0.7)] overflow-hidden animate-jb-pop ${mobile ? 'left-3.5' : collapsed ? 'left-[84px]' : 'left-[260px]'}`}>
             <div className="flex items-center justify-between px-[18px] py-[15px] border-b border-[#2C2A22]">
               <span className="text-[15px] font-bold text-[#FBF8F1]">Notifications</span>
-              <span className="font-mono text-[11px]" style={{ color: '#8DA2F5' }}>
+              <span className="font-mono text-[11px]" style={{ color: 'var(--jb-a-accent-on-dark)' }}>
                 {NOTIFS.length ? `${NOTIFS.length} new` : 'All caught up'}
               </span>
             </div>

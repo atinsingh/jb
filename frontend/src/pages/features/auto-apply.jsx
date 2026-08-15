@@ -175,7 +175,7 @@ export default function AutoApplyPage() {
               </div>
               <h1 style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 400, fontSize: 'clamp(34px, 7vw, 74px)', lineHeight: 0.98, letterSpacing: '-0.01em', margin: '0 0 22px' }}>
                 Auto-apply,<br />
-                <span style={{ background: 'linear-gradient(transparent 56%, rgba(31,164,99,0.32) 56%)', padding: '0 2px' }}>on your terms.</span>
+                <span style={{ background: 'linear-gradient(transparent 56%, rgba(59,91,255,0.32) 56%)', padding: '0 2px' }}>on your terms.</span>
               </h1>
               <p style={{ fontSize: 19, lineHeight: 1.55, color: 'var(--jb-d-ink-85)', maxWidth: 470, margin: '0 0 32px' }}>
                 Set your targets once. Jobocate applies to verified roles on real company career pages — tailored to each one, and never sent without your approval.
@@ -357,7 +357,7 @@ export default function AutoApplyPage() {
         {/* CTA */}
         <section style={{ maxWidth: 1200, margin: '0 auto 70px', padding: '0 32px' }}>
           <div style={{ position: 'relative', overflow: 'hidden', background: 'var(--jb-d-footer)', borderRadius: 24, padding: '78px 40px', textAlign: 'center' }}>
-            <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle at 50% 130%, rgba(31,164,99,0.42), transparent 60%)', pointerEvents: 'none' }} />
+            <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle at 50% 130%, rgba(59,91,255,0.42), transparent 60%)', pointerEvents: 'none' }} />
             <div style={{ position: 'relative' }}>
               <h2 style={{ fontFamily: 'var(--jb-font-display)', fontWeight: 400, fontSize: 'clamp(27px, 5vw, 58px)', lineHeight: 1.02, color: 'var(--jb-d-ink)', margin: '0 auto 16px', maxWidth: 640 }}>Let the applications run themselves</h2>
               <p style={{ fontSize: 18, color: 'var(--jb-d-ink-65)', maxWidth: 460, margin: '0 auto 32px', lineHeight: 1.55 }}>Start free — set your targets in minutes and review your first batch of verified matches.</p>

@@ -360,7 +360,7 @@ export function Pill({ children, tone = 'neutral', icon }) {
         .jb-pill--verified {
           background: var(--jb-tint-green);
           color: var(--jb-accent-text);
-          border-color: rgba(21, 122, 73, 0.28);
+          border-color: rgba(59, 91, 255, 0.28);
         }
         .jb-pill--employer {
           background: var(--jb-employer-tint);
