@@ -168,7 +168,8 @@ function openingFacts(resume, bites) {
 }
 
 export default function CompareWaitActivity({ resume, bites }) {
-  const facts = useRef(openingFacts(resume, bites)).current;
+  const [facts, setFacts] = useState(() => openingFacts(resume, bites));
+  const factsRef = useRef(facts);
   const canvasRef = useRef(null);
   const stateRef = useRef(null);
   const [factIndex, setFactIndex] = useState(0);
@@ -176,7 +177,8 @@ export default function CompareWaitActivity({ resume, bites }) {
   const [length, setLength] = useState(3);
   const [crashed, setCrashed] = useState(false);
   const [reading, setReading] = useState(null);
-  const fact = facts[factIndex % facts.length];
+  // While a line's card is open, keep its headline even if new lines arrive.
+  const fact = reading || facts[factIndex % facts.length];
 
   const resumePlay = () => {
     const current = stateRef.current;
@@ -186,6 +188,20 @@ export default function CompareWaitActivity({ resume, bites }) {
     const canvas = canvasRef.current;
     if (canvas) paint(canvas, current);
   };
+
+  // Bites usually arrive after the board opens: swap them in without restarting the game,
+  // and start them from their first line instead of wherever the fallback list had reached.
+  useEffect(() => {
+    const next = openingFacts(resume, bites);
+    const current = factsRef.current;
+    const same = next.length === current.length
+      && next.every((item, i) => item.label === current[i].label && item.detail === current[i].detail);
+    if (same) return;
+    factsRef.current = next;
+    if (stateRef.current) stateRef.current.factIndex = 0;
+    setFacts(next);
+    setFactIndex(0);
+  }, [resume, bites]);
 
   useEffect(() => {
     const state = board();
@@ -226,7 +242,7 @@ export default function CompareWaitActivity({ resume, bites }) {
       }
       current.snake.unshift(next);
       if (next.x === current.food.x && next.y === current.food.y) {
-        const eaten = facts[current.factIndex % facts.length];
+        const eaten = factsRef.current[current.factIndex % factsRef.current.length];
         current.factIndex += 1;
         current.holdFood = true;
         current.pausedUntil = Date.now() + PAUSE_MS;
@@ -253,7 +269,7 @@ export default function CompareWaitActivity({ resume, bites }) {
       clearInterval(timer);
       window.removeEventListener('keydown', onKey);
     };
-  }, [facts]);
+  }, []);
 
   return (
     <section

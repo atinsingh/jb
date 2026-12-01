@@ -840,6 +840,54 @@ test.describe("Compare Resume manual workflow", () => {
     await expect(page.getByTestId("comparison-pending")).toHaveCount(0);
   });
 
+  test("swaps the wait line to résumé bites that arrive after the wait screen opens (JOB-166)", async ({ page }) => {
+    await stubHarnessApi(page);
+    const { PDFDocument } = require("../../../backend/node_modules/pdf-lib");
+    const pdf = await PDFDocument.create();
+    pdf.addPage([600, 800]).drawText("Riley Moss", { x: 50, y: 700, size: 12 });
+    const source = Buffer.from(await pdf.save());
+    let releaseBites = () => undefined;
+    const bitesGate = new Promise<void>((resolve) => { releaseBites = resolve; });
+    const imported = {
+      id: "late-bites", name: "Fresh upload", creationMethod: "imported",
+      fullName: "Riley Moss", summary: "", skills: [], experience: [],
+      certifications: [], achievements: [],
+      source: { originalFilename: "resume.pdf", fileExtension: ".pdf", jobDescription: "Backend engineer" },
+    };
+    await page.route("**/api/matching/recommendations**", (route: Route) =>
+      route.fulfill({ json: { recommendations: [], total: 0 } }),
+    );
+    await page.route("**/api/resume-builder/late-bites/compare/source", (route: Route) =>
+      route.fulfill({ body: source, contentType: "application/pdf" }),
+    );
+    await page.route("**/api/resume-builder/late-bites/compare", (route: Route) =>
+      route.fulfill({ json: {
+        resumeId: imported.id, pending: true, review: { sessionId: "review-late" },
+        ats: { score: 90, findings: [], missingSections: [] },
+        match: { coverage: 50, preliminary: true }, aiContent: { composite: 20, signals: {} },
+        annotations: [], details: {},
+      } }),
+    );
+    await page.route("**/api/resume-builder/late-bites/compare/review/**", (route: Route) =>
+      route.fulfill({ json: { status: "active" } }),
+    );
+    await page.route("**/api/resume-builder/late-bites/compare/bites", async (route: Route) => {
+      await bitesGate;
+      await route.fulfill({ json: { bites: [
+        { label: "Cut checkout latency 40%", detail: "Cut checkout latency 40% by caching tax lookups." },
+        { label: "Led the billing rewrite", detail: "Led the billing rewrite across three services." },
+      ] } });
+    });
+    await page.route("**/api/resume-builder/late-bites", (route: Route) => route.fulfill({ json: imported }));
+
+    await page.goto("/app/resume?mode=compare&id=late-bites", { waitUntil: "domcontentloaded" });
+    // The wait screen opens before the bites arrive (it shows after 4 s regardless).
+    await expect(page.getByTestId("compare-snake")).toBeVisible({ timeout: 10000 });
+    releaseBites();
+    await expect(page.getByTestId("snake-fact")).toHaveText("Cut checkout latency 40%", { timeout: 8000 });
+    await expect(page.getByTestId("snake-fact")).not.toContainText("vague");
+  });
+
   test("opens a library-imported PDF before job context and compares after it is added", async ({ page }) => {
     const { PDFDocument } = require("../../../backend/node_modules/pdf-lib");
     const pdf = await PDFDocument.create();
