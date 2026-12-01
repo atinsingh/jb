@@ -10,4 +10,9 @@ describe('hideWorkspaceFiles', () => {
     );
     expect(WORKSPACE_VOICE_RULE).toMatch(/never name workspace files/i);
   });
+
+  it('scrubs AI_SIGNALS.json and names it in the shared voice rule (JOB-167)', () => {
+    expect(hideWorkspaceFiles('Matches the pattern in AI_SIGNALS.json')).toBe('Matches the pattern in the writing signals');
+    expect(WORKSPACE_VOICE_RULE).toMatch(/AI_SIGNALS\.json/);
+  });
 });

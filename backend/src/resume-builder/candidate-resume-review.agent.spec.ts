@@ -564,6 +564,235 @@ describe('LiteLlmCandidateResumeReviewAgent session runtime', () => {
     expect(quota.consumeCredit).not.toHaveBeenCalled();
   });
 
+  it('computes ATS, match and AI-content scores from grounded review judgments (JOB-167)', async () => {
+    const resumeText = [
+      'Backend engineer building payment services in TypeScript and Node.js.',
+      'Cut checkout latency 40% by caching tax lookups in Redis.',
+      'Led the billing rewrite across three services.',
+    ].join('\n');
+    const jobDescription = [
+      'Senior Backend Engineer',
+      'Required: 5+ years building backend services in TypeScript or Node.js.',
+      'Required: experience with Redis or another caching layer.',
+      'Required: experience operating Kubernetes in production.',
+      'Preferred: payments or billing domain experience.',
+    ].join('\n');
+    const annotations = resumeText.split('\n').map((quote, index) => ({
+      id: `a${index}`, section: 'experience', severity: 'warning', message: 'Clarify impact', fix: 'Name the outcome', quote,
+    }));
+    sandbox.exec.mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: JSON.stringify({
+      atsExplanation: 'Readable.', matchExplanation: 'Partial.', matched: [], missing: [], annotations,
+      scores: {
+        atsDeductions: [
+          { issue: 'Two-column layout splits experience from dates', points: 15 },
+          { issue: 'Contact line only in the page header', quote: 'Backend engineer building payment services', points: 10 },
+        ],
+        requirements: [
+          { requirement: '5+ years building backend services in TypeScript or Node.js', priority: 'required', status: 'met', evidence: 'Backend engineer building payment services in TypeScript and Node.js.' },
+          { requirement: 'experience with Redis or another caching layer', priority: 'required', status: 'partial', evidence: 'caching tax lookups in Redis' },
+          { requirement: 'experience operating Kubernetes in production', priority: 'required', status: 'missing' },
+          { requirement: 'payments or billing domain experience', priority: 'preferred', status: 'met', evidence: 'Led the billing rewrite across three services.' },
+        ],
+        aiContent: {
+          likelihood: 55,
+          passages: [{ quote: 'Led the billing rewrite across three services.', reason: 'Generic phrasing without a measurable result.' }],
+        },
+      },
+    }) });
+
+    const result = await agent.review({
+      userId: 'user-1', resumeId: 'resume-1', resumeText, jobDescription,
+      contentSignals: { sentenceLengthVariance: 0.42 },
+    });
+
+    expect(result.ats.score).toBe(75);
+    expect(result.ats.deductions).toEqual([
+      expect.objectContaining({ issue: 'Two-column layout splits experience from dates', points: 15 }),
+      expect.objectContaining({ issue: 'Contact line only in the page header', points: 10 }),
+    ]);
+    expect(result.match.coverage).toBe(57);
+    expect(result.match.matched).toEqual([
+      '5+ years building backend services in TypeScript or Node.js',
+      'experience with Redis or another caching layer',
+      'payments or billing domain experience',
+    ]);
+    expect(result.match.missing).toEqual(['experience operating Kubernetes in production']);
+    expect(result.match.requirements).toHaveLength(4);
+    expect(result.aiContent).toEqual({
+      score: 55,
+      passages: [{ quote: 'Led the billing rewrite across three services.', reason: 'Generic phrasing without a measurable result.' }],
+    });
+    const files = adapter.bootstrap.mock.calls[0][0].contextFiles;
+    expect(files.find((file: any) => file.path === 'AI_SIGNALS.json').contents).toBe(JSON.stringify({ sentenceLengthVariance: 0.42 }));
+    const rules = files.find((file: any) => file.path === 'AGENTS.md').contents;
+    expect(rules).not.toMatch(/Writing-style detection is outside this session/);
+    expect(rules).toMatch(/scores schema/);
+  });
+
+  it('keeps the legacy ATS and match scores when the review carries no scores (JOB-167)', async () => {
+    const result = await agent.review({
+      userId: 'user-1', resumeId: 'resume-1', resumeText: 'Built payment services for clients', jobDescription: 'TypeScript and AWS',
+    });
+    expect(result.ats.score).toBe(82);
+    expect(result.match.coverage).toBe(67);
+    expect(result.ats).not.toHaveProperty('deductions');
+    expect(result.match).not.toHaveProperty('requirements');
+    expect(result.aiContent).toBeUndefined();
+  });
+
+  it('keeps turn-1 scores when the annotation repair turn returns no scores (JOB-167)', async () => {
+    const resumeText = [
+      'Alex Chen',
+      'Built payment services for clients',
+      'Reduced deployment time with automation',
+      'Documented production support workflows',
+    ].join('\n');
+    const jobDescription = [
+      'Required: 5+ years building backend services in TypeScript or Node.js.',
+      'Required: experience with Redis or another caching layer.',
+      'Preferred: payments or billing domain experience.',
+    ].join('\n');
+    const requirements = [
+      { requirement: '5+ years building backend services in TypeScript or Node.js', priority: 'required', status: 'missing' },
+      { requirement: 'experience with Redis or another caching layer', priority: 'required', status: 'missing' },
+      { requirement: 'payments or billing domain experience', priority: 'preferred', status: 'missing' },
+    ];
+    sandbox.exec
+      .mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: JSON.stringify({
+        atsExplanation: 'Readable.', matchExplanation: 'Partial.', matched: [], missing: [],
+        annotations: [{ id: '1', section: 'experience', severity: 'warning', message: 'Vague', fix: 'Clarify', quote: 'Built payment services for clients' }],
+        extracted: {}, absentSections: [],
+        scores: {
+          atsDeductions: [{ issue: 'Two-column layout splits experience from dates', points: 15 }],
+          requirements,
+        },
+      }) })
+      .mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: JSON.stringify({
+        atsExplanation: 'Readable.', matchExplanation: 'Partial.', matched: [], missing: [],
+        annotations: [
+          { id: '1', section: 'experience', severity: 'warning', message: 'Vague', fix: 'Clarify', quote: 'Built payment services for clients' },
+          { id: '2', section: 'experience', severity: 'warning', message: 'Thin', fix: 'Clarify', quote: 'Reduced deployment time with automation' },
+          { id: '3', section: 'experience', severity: 'warning', message: 'Thin', fix: 'Clarify', quote: 'Documented production support workflows' },
+        ],
+        extracted: {}, absentSections: [],
+      }) });
+
+    const result = await agent.review({
+      userId: 'user-1', resumeId: 'resume-1', resumeText, jobDescription,
+    });
+
+    expect(result.ats.deductions).toEqual([expect.objectContaining({ issue: 'Two-column layout splits experience from dates', points: 15 })]);
+    expect(result.ats.score).toBe(85);
+    expect(result.match.requirements).toHaveLength(3);
+    const repairPrompt = adapter.turnCommand.mock.calls.map((call: any[]) => call[1]).find((prompt: string) => /REPAIR REQUIRED/.test(prompt));
+    expect(repairPrompt).toMatch(/plus extracted, absentSections and scores/);
+  });
+
+  it.each([
+    ['an empty ATS deduction list is a later valid ATS score', { atsDeductions: [] }, 100],
+    ['an empty scores object keeps turn-1 ATS', {}, 85],
+    ['a scores array is ignored, keeping turn-1 ATS', [], 85],
+  ])('merges repair-turn scores per sub-score when %s (JOB-167)', async (_label, repairScores, expectedAts) => {
+    const resumeText = [
+      'Alex Chen',
+      'Built payment services for clients',
+      'Reduced deployment time with automation',
+      'Documented production support workflows',
+    ].join('\n');
+    const jobDescription = [
+      'Required: 5+ years building backend services in TypeScript or Node.js.',
+      'Required: experience with Redis or another caching layer.',
+      'Preferred: payments or billing domain experience.',
+    ].join('\n');
+    const requirements = [
+      { requirement: '5+ years building backend services in TypeScript or Node.js', priority: 'required', status: 'missing' },
+      { requirement: 'experience with Redis or another caching layer', priority: 'required', status: 'missing' },
+      { requirement: 'payments or billing domain experience', priority: 'preferred', status: 'met', evidence: 'Built payment services for clients' },
+    ];
+    const aiContent = { likelihood: 40, passages: [{ quote: 'Reduced deployment time with automation', reason: 'Generic phrasing.' }] };
+    const thin = [{ id: '1', section: 'experience', severity: 'warning', message: 'Vague', fix: 'Clarify', quote: 'Built payment services for clients' }];
+    const full = [
+      ...thin,
+      { id: '2', section: 'experience', severity: 'warning', message: 'Thin', fix: 'Clarify', quote: 'Reduced deployment time with automation' },
+      { id: '3', section: 'experience', severity: 'warning', message: 'Thin', fix: 'Clarify', quote: 'Documented production support workflows' },
+    ];
+    sandbox.exec
+      .mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: JSON.stringify({
+        atsExplanation: 'Readable.', matchExplanation: 'Partial.', matched: [], missing: [],
+        annotations: thin, extracted: {}, absentSections: [],
+        scores: { atsDeductions: [{ issue: 'Two-column layout splits experience from dates', points: 15 }], requirements, aiContent },
+      }) })
+      .mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: JSON.stringify({
+        atsExplanation: 'Readable.', matchExplanation: 'Partial.', matched: [], missing: [],
+        annotations: full, extracted: {}, absentSections: [], scores: repairScores,
+      }) });
+
+    const result = await agent.review({ userId: 'user-1', resumeId: 'resume-1', resumeText, jobDescription });
+
+    expect(result.ats.score).toBe(expectedAts);
+    expect(result.match.requirements).toHaveLength(3);
+    expect(result.match.coverage).toBe(20);
+    expect(result.aiContent).toEqual({ score: 40, passages: [{ quote: 'Reduced deployment time with automation', reason: 'Generic phrasing.' }] });
+  });
+
+  it('scrubs workspace filenames from ATS issues and AI passage reasons (JOB-167)', async () => {
+    const resumeText = [
+      'Backend engineer building payment services in TypeScript and Node.js.',
+      'Cut checkout latency 40% by caching tax lookups in Redis.',
+      'Led the billing rewrite across three services.',
+    ].join('\n');
+    const annotations = resumeText.split('\n').map((quote, index) => ({
+      id: `a${index}`, section: 'experience', severity: 'warning', message: 'Clarify impact', fix: 'Name the outcome', quote,
+    }));
+    sandbox.exec.mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: JSON.stringify({
+      atsExplanation: 'Readable.', matchExplanation: 'Partial.', matched: [], missing: [], annotations,
+      scores: {
+        atsDeductions: [{ issue: 'Contact details in ORIGINAL_RESUME.pdf header', points: 10 }],
+        aiContent: {
+          likelihood: 55,
+          passages: [{ quote: 'Led the billing rewrite across three services.', reason: 'Matches the pattern in AI_SIGNALS.json.' }],
+        },
+      },
+    }) });
+
+    const result = await agent.review({ userId: 'user-1', resumeId: 'resume-1', resumeText, jobDescription: 'Senior Backend Engineer' });
+
+    expect(result.ats.deductions).toEqual([expect.objectContaining({ issue: 'Contact details in the original résumé header' })]);
+    expect(result.aiContent!.passages[0].reason).toBe('Matches the pattern in the writing signals.');
+    expect(JSON.stringify(result)).not.toMatch(/ORIGINAL_RESUME|AI_SIGNALS/);
+  });
+
+  it('requires multi-word evidence and limits the shortest-quote rule to annotations (JOB-167)', async () => {
+    sandbox.exec.mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: 'not json' });
+    await agent.review({
+      userId: 'user-1', resumeId: 'resume-1', resumeText: 'Built payment services for clients', jobDescription: 'TypeScript and AWS',
+    });
+    const rules = adapter.bootstrap.mock.calls[0][0].contextFiles.find((file: any) => file.path === 'AGENTS.md').contents;
+    expect(rules).toMatch(/requirements\[\]\.evidence and aiContent\.passages\[\]\.quote must each be a verbatim multi-word phrase from RESUME\.txt/);
+    expect(rules).toMatch(/at least two words/);
+    expect(rules).toMatch(/never a single skill name or single word/);
+    expect(rules).toMatch(/For annotations, quote only the shortest consecutive source passage/);
+    expect(rules).not.toMatch(/ Quote only the shortest consecutive source passage/);
+  });
+
+  it('tells the reviewer to use AI_SIGNALS, exact quotes and real-problem deductions (JOB-167)', async () => {
+    sandbox.exec.mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: 'not json' });
+    await agent.review({
+      userId: 'user-1', resumeId: 'resume-1', resumeText: 'Built payment services for clients',
+      jobDescription: 'TypeScript and AWS', contentSignals: { sentenceLengthVariance: 0.42 },
+    });
+
+    const files = adapter.bootstrap.mock.calls[0][0].contextFiles;
+    const rules = files.find((file: any) => file.path === 'AGENTS.md').contents;
+    expect(rules).toMatch(/AI_SIGNALS\.json/);
+    expect(rules).toMatch(/exact consecutive quotes copied from RESUME\.txt/);
+    expect(rules).toMatch(/points of 1 or more/);
+    const prompts = adapter.turnCommand.mock.calls.map((call: any[]) => call[1]);
+    expect(prompts[0]).toMatch(/AI_SIGNALS\.json when present/);
+    expect(prompts[1]).toMatch(/AI_SIGNALS\.json when present/);
+    expect(prompts[1]).toMatch(/absentSections, and scores/);
+  });
+
   it('saves the real execution error as failureDetail on a failed session', async () => {
     sandbox.provision.mockRejectedValueOnce(new Error('Agent Platform unreachable: fetch failed'));
     await expect(agent.review({

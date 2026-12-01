@@ -730,6 +730,70 @@ test.describe("Compare Resume manual workflow", () => {
     await expect(page.getByTestId("comparison-score-reasons")).not.toContainText("No recognized job skills");
   });
 
+  test("replaces the preliminary ATS and content scores with the agent review scores when the review finishes (JOB-167)", async ({ page }) => {
+    await stubHarnessApi(page);
+    const { PDFDocument } = require("../../../backend/node_modules/pdf-lib");
+    const pdf = await PDFDocument.create();
+    pdf.addPage([600, 800]).drawText("Alex Chen", { x: 50, y: 700, size: 12 });
+    const source = Buffer.from(await pdf.save());
+    const imported = {
+      id: "scores-compare", name: "Imported profile", creationMethod: "imported",
+      fullName: "Alex Chen", summary: "Backend engineer", skills: [], experience: [],
+      certifications: [], achievements: [],
+      source: { originalFilename: "resume.pdf", fileExtension: ".pdf", jobDescription: "Warehouse associate" },
+    };
+    let releaseReview = () => undefined;
+    const reviewGate = new Promise<void>((resolve) => { releaseReview = resolve; });
+    await page.route("**/api/matching/recommendations**", (route: Route) =>
+      route.fulfill({ json: { recommendations: [], total: 0 } }),
+    );
+    await page.route("**/api/resume-builder/scores-compare/compare/source", (route: Route) =>
+      route.fulfill({ body: source, contentType: "application/pdf" }),
+    );
+    await page.route("**/api/resume-builder/scores-compare/compare/bites", (route: Route) =>
+      route.fulfill({ json: { bites: [] } }),
+    );
+    await page.route("**/api/resume-builder/scores-compare/compare", (route: Route) =>
+      route.fulfill({ json: {
+        resumeId: imported.id, pending: true, review: { sessionId: "review-scores" },
+        ats: { score: 100, findings: [], missingSections: [], preliminary: true, explanation: "100% document compatibility from the file layout." },
+        match: { coverage: 40, keywordCount: 2, matched: [], missing: [], preliminary: true, explanation: "Preliminary keyword check." },
+        aiContent: { composite: 20, signals: {}, preliminary: true },
+        annotations: [], details: {},
+      } }),
+    );
+    await page.route("**/api/resume-builder/scores-compare/compare/review/**", async (route: Route) => {
+      await reviewGate;
+      await route.fulfill({ json: {
+        status: "completed", annotations: [], details: {}, missingSections: [],
+        ats: { score: 62, findings: [], preliminary: false, explanation: "62%: ATS review of this file. Deductions: Two-column layout (−20)." },
+        match: { coverage: 57, matched: [], missing: [], keywordCount: 4, preliminary: false, explanation: "57%: job match from the written review of this posting." },
+        aiContent: {
+          composite: 71, preliminary: false, explanation: "71%: written review of this résumé's wording.",
+          passages: [{ quote: "Backend engineer", reason: "Generic title with no concrete result." }],
+          signals: { stockPhrases: { likelihood: 40, explanation: "Few stock phrases." } },
+        },
+      } });
+    });
+    await page.route("**/api/resume-builder/scores-compare", (route: Route) => route.fulfill({ json: imported }));
+
+    await page.goto("/app/resume?mode=compare&id=scores-compare", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("compare-ats-score")).toHaveText("100%");
+    await expect(page.getByTestId("compare-ats-card")).toContainText(/preliminary/i);
+    await expect(page.getByTestId("compare-ai-card")).toContainText(/preliminary/i);
+    releaseReview();
+    await expect(page.getByTestId("compare-ats-score")).toHaveText("62%");
+    await expect(page.getByTestId("compare-match-score")).toHaveText("57%");
+    await expect(page.getByTestId("compare-ai-score")).toHaveText("71%");
+    await expect(page.getByTestId("compare-ats-card")).not.toContainText(/preliminary/i);
+    await expect(page.getByTestId("compare-ai-card")).not.toContainText(/preliminary/i);
+    await expect(page.getByTestId("comparison-score-reasons")).toContainText("Two-column layout");
+    await expect(page.getByTestId("comparison-score-reasons")).toContainText("written review of this résumé");
+    await page.getByTestId("ai-pattern-breakdown").getByText("Why 71%?").click();
+    await expect(page.getByTestId("ai-content-passage")).toContainText("Generic title with no concrete result.");
+    await expect(page.getByTestId("ai-pattern-breakdown")).toContainText("Pattern signals the review considered");
+  });
+
   test("says there is no job match score when the review fails and the job names no known skills (JOB-161)", async ({ page }) => {
     await stubHarnessApi(page);
     const { PDFDocument } = require("../../../backend/node_modules/pdf-lib");
@@ -768,6 +832,48 @@ test.describe("Compare Resume manual workflow", () => {
     await page.goto("/app/resume?mode=compare&id=nomatch-compare", { waitUntil: "domcontentloaded" });
     await expect(page.locator('div[role="alert"]').filter({ hasText: "no job match score" })).toBeVisible();
     await expect(page.getByTestId("compare-match-score")).toHaveText("—");
+  });
+
+  test("labels the scores as unavailable checks when the written review fails (JOB-167)", async ({ page }) => {
+    await stubHarnessApi(page);
+    const { PDFDocument } = require("../../../backend/node_modules/pdf-lib");
+    const pdf = await PDFDocument.create();
+    pdf.addPage([600, 800]).drawText("Alex Chen", { x: 50, y: 700, size: 12 });
+    const source = Buffer.from(await pdf.save());
+    const imported = {
+      id: "unavailable-compare", name: "Imported profile", creationMethod: "imported",
+      fullName: "Alex Chen", summary: "Backend engineer", skills: [], experience: [],
+      certifications: [], achievements: [],
+      source: { originalFilename: "resume.pdf", fileExtension: ".pdf", jobDescription: "TypeScript and AWS required." },
+    };
+    await page.route("**/api/matching/recommendations**", (route: Route) =>
+      route.fulfill({ json: { recommendations: [], total: 0 } }),
+    );
+    await page.route("**/api/resume-builder/unavailable-compare/compare/source", (route: Route) =>
+      route.fulfill({ body: source, contentType: "application/pdf" }),
+    );
+    await page.route("**/api/resume-builder/unavailable-compare/compare/bites", (route: Route) =>
+      route.fulfill({ json: { bites: [] } }),
+    );
+    await page.route("**/api/resume-builder/unavailable-compare/compare", (route: Route) =>
+      route.fulfill({ json: {
+        resumeId: imported.id, pending: true, review: { sessionId: "review-unavailable" },
+        ats: { score: 100, findings: [], missingSections: [], preliminary: true, explanation: "100% document compatibility from the file layout." },
+        match: { coverage: 40, keywordCount: 2, matched: [], missing: [], preliminary: true, explanation: "Preliminary keyword check." },
+        aiContent: { composite: 20, signals: {}, preliminary: true },
+        annotations: [], details: {},
+      } }),
+    );
+    await page.route("**/api/resume-builder/unavailable-compare/compare/review/**", (route: Route) =>
+      route.fulfill({ json: { status: "failed", failureReason: "INSUFFICIENT_GROUNDED_COMMENTS" } }),
+    );
+    await page.route("**/api/resume-builder/unavailable-compare", (route: Route) => route.fulfill({ json: imported }));
+
+    await page.goto("/app/resume?mode=compare&id=unavailable-compare", { waitUntil: "domcontentloaded" });
+    await expect(page.locator('div[role="alert"]').filter({ hasText: "The scores shown are preliminary checks." })).toBeVisible();
+    await expect(page.getByTestId("compare-ats-card")).toContainText("Document check (written review unavailable)");
+    await expect(page.getByTestId("compare-ai-card")).toContainText("Pattern check (written review unavailable)");
+    await expect(page.getByTestId("compare-match-card")).toContainText("Keyword check (written review unavailable)");
   });
 
   test("shows the scores while the written review is still running and does not repeat the wait", async ({ page }) => {
@@ -1170,7 +1276,7 @@ test.describe("Compare Resume manual workflow", () => {
     );
     await expect(page.getByTestId("comparison-review-source")).toHaveCount(0);
     await expect(page.getByTestId("compare-ats-card")).toContainText("Document compatibility");
-    await expect(page.getByTestId("compare-ai-card")).toContainText("Writing pattern score");
+    await expect(page.getByTestId("compare-ai-card")).toContainText("Content patterns score");
     await page.getByTestId("ai-pattern-breakdown").getByText("Why 47%?").click();
     await expect(page.getByTestId("ai-pattern-breakdown")).toContainText("Stock phrases");
     await expect(page.getByTestId("ai-pattern-breakdown")).toContainText("81%");

@@ -1,7 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { AtsSeverity } from '../ats/ats.types';
+import { AtsCheckResult, AtsFinding, AtsSeverity } from '../ats/ats.types';
 import { AtsParseabilityService } from '../ats/ats-parseability.service';
 import { AtsMatchService } from '../ats/ats-match.service';
 import { AI_CONTENT_HEURISTIC_CONFIG, ResumeAiContentHeuristicService } from '../employer-pipeline/resume-ai-content-heuristic.service';
@@ -38,10 +38,33 @@ type JobMatch = {
   preliminary: boolean;
 };
 
+function missingSectionsNotice(sections: string[]): string {
+  return sections.length
+    ? `Missing sections: ${sections.map((section) => section[0].toUpperCase() + section.slice(1)).join(', ')}.`
+    : '';
+}
+
+/** Deterministic findings carry their section in the code; review deductions only in their wording. */
+function annotationSection(finding: { code: string; message: string }): ResumeComparisonAnnotation['section'] {
+  const hint = finding.code.startsWith('AGENT_ATS_') ? finding.message.toUpperCase() : finding.code;
+  return /EMAIL|PHONE|CONTACT/.test(hint) ? 'personal'
+    : /EXPERIENCE|EMPLOYMENT|WORK HISTORY|DATE/.test(hint) ? 'experience'
+    : /EDUCATION|DEGREE/.test(hint) ? 'education'
+    : /SKILL/.test(hint) ? 'skills'
+    : 'summary';
+}
+
 /** Built from the displayed number: the agent's prose can quote an unrounded or different score. */
 function agentMatchExplanation(coverage: number, missing: string[]): string {
   return `${coverage}%: job match from the written review of this posting.${missing.length ? ` Missing: ${missing.join(', ')}.` : ''}`;
 }
+
+type AgentAts = { score: number; deductions?: Array<{ issue: string; quote?: string; points: number }> };
+type AgentAiContent = { score: number; passages: Array<{ quote: string; reason: string }> };
+type AgentReviewScores = { sessionId: string; match?: { coverage?: number }; ats?: AgentAts; aiContent?: AgentAiContent };
+type ContentHeuristic = ReturnType<ResumeAiContentHeuristicService['analyze']>;
+type AtsScore = AtsCheckResult & { explanation: string; preliminary: boolean };
+type ContentScore = ContentHeuristic & { explanation?: string; passages?: AgentAiContent['passages']; preliminary: boolean };
 
 type ReviewComments = {
   status: string;
@@ -50,10 +73,14 @@ type ReviewComments = {
   details?: Record<string, unknown>;
   missingSections?: string[];
   match?: JobMatch;
+  ats?: AtsScore & { missingSections: string[] };
+  aiContent?: ContentScore;
 };
 
 @Injectable()
 export class ResumeComparisonService {
+  private readonly logger = new Logger(ResumeComparisonService.name);
+
   constructor(
     @InjectModel(Resume.name)
     private readonly resumeModel: Model<ResumeDocument>,
@@ -228,20 +255,25 @@ export class ResumeComparisonService {
     // Score the original upload, never partially parsed or subsequently edited fields.
     const ats = this.ats.check(originalFile ? { text } : { structured });
     const match = this.matcher.match(originalFile ? text : structured, targetText);
+    // Declared before beginReview: onComplete can run before it resolves.
+    let finishedReview: AgentReviewScores | undefined;
     const started = await this.agentReview.beginReview({
       userId, resumeId, resumeText: text, originalFile, jobDescription: targetText, missingSections,
+      contentSignals: aiContent.signals,
     }, {
       forceRefresh: input.forceRefresh === true,
       // The candidate may leave before the review finishes, so the history entry is corrected here, not only by reviewComments().
       onComplete: (result) => {
-        const coverage = result.match?.coverage;
-        if (typeof coverage === 'number' && Number.isFinite(coverage)) {
-          this.recordAgentJobMatch(resumeId, userId, result.sessionId, coverage).catch(() => undefined);
-        }
+        finishedReview = result;
+        this.recordAgentScores(resumeId, userId, result.sessionId, this.agentScores(result, ats, aiContent))
+          .catch((error) => this.logger.warn(`Could not record review ${result.sessionId} scores: ${error}`));
       },
     });
-    const jobMatch = this.scoreJobMatch(match, 'result' in started ? started.result.match : undefined);
-    const annotations = this.localAnnotations(text, ats, jobMatch);
+    const agentResult = 'result' in started ? started.result : undefined;
+    const jobMatch = this.scoreJobMatch(match, agentResult?.match);
+    const atsResult = this.scoreAtsResult(ats, agentResult?.ats);
+    const contentResult = this.scoreAiContentResult(aiContent, agentResult?.aiContent);
+    const annotations = this.localAnnotations(text, atsResult, jobMatch);
     let resolvedMissingSections: string[] = [...missingSections];
     if ('result' in started) {
       annotations.push(...this.groundedAnnotations(started.result.annotations, text));
@@ -253,31 +285,31 @@ export class ResumeComparisonService {
       Object.assign(details, applied);
       if (Object.keys(applied).length) await resume.save();
     }
-    const sectionNotice = resolvedMissingSections.length
-      ? `Missing sections: ${resolvedMissingSections.map((section) => section[0].toUpperCase() + section.slice(1)).join(', ')}.`
-      : '';
+    const sectionNotice = missingSectionsNotice(resolvedMissingSections);
 
     // ponytail: retain 500 runs per resume; use a separate activity collection if longer retention is needed.
     await this.resumeModel.updateOne(
       { _id: resumeId, userId: new Types.ObjectId(userId) },
       { $push: { comparisonHistory: { $each: [{
-        at: new Date(), atsScore: ats.score, jobMatchScore: jobMatch.coverage, contentScore: aiContent.composite,
+        at: new Date(), atsScore: atsResult.score, jobMatchScore: jobMatch.coverage, contentScore: contentResult.composite,
         sessionId: 'result' in started ? started.result.sessionId : started.sessionId,
       }], $slice: -500 } } },
     );
-    if ('result' in started && !jobMatch.preliminary && jobMatch.coverage !== null) {
-      await this.recordAgentJobMatch(resumeId, userId, started.result.sessionId, jobMatch.coverage);
+    if (agentResult) {
+      await this.recordAgentScores(resumeId, userId, agentResult.sessionId, this.agentScores(agentResult, ats, aiContent));
+    } else if (started.pending) {
+      await this.recordFinishedReview(resumeId, userId, started.sessionId, finishedReview, ats, aiContent);
     }
 
     return {
       resumeId,
       ats: {
-        ...ats,
-        explanation: `${ats.score}% document compatibility, based on readable text, contact details, section headings, dates, and length. ${sectionNotice}`.trim(),
+        ...atsResult,
+        explanation: `${atsResult.explanation} ${sectionNotice}`.trim(),
         missingSections: resolvedMissingSections,
       },
       match: jobMatch,
-      aiContent,
+      aiContent: contentResult,
       pending: started.pending,
       review: 'result' in started
         ? { source: started.result.source, sessionId: started.result.sessionId, harness: started.result.harness, modelAlias: started.result.modelAlias }
@@ -309,29 +341,108 @@ export class ResumeComparisonService {
     const missingSections = absentAfterExtraction(session.result.absentSections, extracted);
     const details = this.applyExtractedToDocument(resume, extracted, missingSections);
     if (Object.keys(details).length) await resume.save();
+    const aiContent = this.aiContent.analyze(text);
     const jobMatch = this.scoreJobMatch(keywordMatch, session.result.match);
-    if (!jobMatch.preliminary && jobMatch.coverage !== null) {
-      await this.recordAgentJobMatch(resumeId, userId, sessionId, jobMatch.coverage);
-    }
+    const atsResult = this.scoreAtsResult(ats, session.result.ats);
+    const contentResult = this.scoreAiContentResult(aiContent, session.result.aiContent);
+    await this.recordAgentScores(resumeId, userId, sessionId, this.agentScores(session.result, ats, aiContent));
     return {
       status: 'completed' as const,
       annotations: [
-        ...this.localAnnotations(text, ats, jobMatch),
+        ...this.localAnnotations(text, atsResult, jobMatch),
         ...this.groundedAnnotations(session.result.annotations, text),
       ],
       details,
       missingSections,
+      ...(atsResult.preliminary ? {} : {
+        ats: { ...atsResult, explanation: `${atsResult.explanation} ${missingSectionsNotice(missingSections)}`.trim(), missingSections },
+      }),
       ...(jobMatch.preliminary ? {} : { match: jobMatch }),
+      ...(contentResult.preliminary ? {} : { aiContent: contentResult }),
     };
   }
 
   /** Corrects every history entry for the review session, including duplicates from a reload during the review. */
-  private async recordAgentJobMatch(resumeId: string, userId: string, sessionId: string, coverage: number): Promise<void> {
+  private async recordAgentScores(
+    resumeId: string,
+    userId: string,
+    sessionId: string,
+    scores: { jobMatchScore?: number; atsScore?: number; contentScore?: number },
+  ): Promise<void> {
+    const $set: Record<string, number> = {};
+    if (scores.jobMatchScore !== undefined) $set['comparisonHistory.$[entry].jobMatchScore'] = scores.jobMatchScore;
+    if (scores.atsScore !== undefined) $set['comparisonHistory.$[entry].atsScore'] = scores.atsScore;
+    if (scores.contentScore !== undefined) $set['comparisonHistory.$[entry].contentScore'] = scores.contentScore;
+    if (!Object.keys($set).length) return;
     await this.resumeModel.updateOne(
       { _id: resumeId, userId: new Types.ObjectId(userId), 'comparisonHistory.sessionId': sessionId },
-      { $set: { 'comparisonHistory.$[entry].jobMatchScore': coverage } },
+      { $set },
       { arrayFilters: [{ 'entry.sessionId': sessionId }] },
     );
+  }
+
+  /** A pending compare's review may finish before its history entry lands, or only be visible in storage. */
+  private async recordFinishedReview(
+    resumeId: string,
+    userId: string,
+    sessionId: string,
+    stashed: AgentReviewScores | undefined,
+    ats: AtsCheckResult,
+    aiContent: ContentHeuristic,
+  ): Promise<void> {
+    try {
+      const finished = stashed ?? (await this.reviews.findOne({ _id: sessionId, status: 'completed' }).exec())?.result as AgentReviewScores | undefined;
+      if (finished) await this.recordAgentScores(resumeId, userId, sessionId, this.agentScores(finished, ats, aiContent));
+    } catch (error) {
+      this.logger.warn(`Could not record review ${sessionId} scores: ${error}`);
+    }
+  }
+
+  /** The history scores the finished agent review is entitled to correct: only the ones it made final. */
+  private agentScores(result: AgentReviewScores, ats: AtsCheckResult, aiContent: ContentHeuristic) {
+    const coverage = result.match?.coverage;
+    const atsResult = this.scoreAtsResult(ats, result.ats);
+    const contentResult = this.scoreAiContentResult(aiContent, result.aiContent);
+    return {
+      ...(typeof coverage === 'number' && Number.isFinite(coverage) ? { jobMatchScore: coverage } : {}),
+      ...(atsResult.preliminary ? {} : { atsScore: atsResult.score }),
+      ...(contentResult.preliminary ? {} : { contentScore: contentResult.composite }),
+    };
+  }
+
+  /** The agent's ATS score only when it scored the rubric (deductions present); a legacy result's score is ignored. */
+  private scoreAtsResult(deterministic: AtsCheckResult, agent?: AgentAts): AtsScore {
+    const explanation = `${deterministic.score}% document compatibility, based on readable text, contact details, section headings, dates, and length.`;
+    if (!agent || !Array.isArray(agent.deductions) || !Number.isFinite(agent.score)) {
+      return { ...deterministic, explanation, preliminary: true };
+    }
+    const deductions = agent.deductions;
+    return {
+      ...deterministic,
+      score: agent.score,
+      // Deterministic findings are dropped: they can contradict the agent's score.
+      findings: [
+        ...deductions.map((d, i): AtsFinding => ({
+          code: `AGENT_ATS_${i + 1}`, severity: 'warning', message: d.issue, fix: 'Make this readable to an ATS parser.',
+          ...(d.quote ? { quote: d.quote } : {}),
+        })),
+      ],
+      explanation: `${agent.score}%: ATS review of this file.${deductions.length
+        ? ` Deductions: ${deductions.map((d) => `${d.issue} (−${d.points})`).join('; ')}.`
+        : ' Nothing a parser would lose.'}`,
+      preliminary: false,
+    };
+  }
+
+  private scoreAiContentResult(heuristic: ContentHeuristic, agent?: AgentAiContent): ContentScore {
+    if (!agent || !Number.isFinite(agent.score)) return { ...heuristic, preliminary: true };
+    return {
+      ...heuristic,
+      composite: agent.score,
+      preliminary: false,
+      passages: agent.passages,
+      explanation: `${agent.score}%: written review of this résumé's wording.`,
+    };
   }
 
   /** The agent's job match once it has a finite coverage; otherwise the instant keyword match, with null coverage when the job names no known skills. */
@@ -414,13 +525,11 @@ export class ResumeComparisonService {
     return details;
   }
 
-  private localAnnotations(text: string, ats: { findings: Array<{ code: string; severity: AtsSeverity; message: string; fix: string }> }, match: { missing: string[] }) {
+  private localAnnotations(text: string, ats: { findings: Array<{ code: string; severity: AtsSeverity; message: string; fix: string; quote?: string }> }, match: { missing: string[] }) {
     const annotations: ResumeComparisonAnnotation[] = ats.findings.map((finding) => ({
       id: finding.code,
-      section: finding.code.includes('EXPERIENCE') ? 'experience'
-        : finding.code.includes('EDUCATION') ? 'education'
-        : finding.code.includes('SKILL') ? 'skills'
-        : finding.code.includes('EMAIL') || finding.code.includes('PHONE') ? 'personal' : 'summary',
+      ...(finding.quote ? { quote: finding.quote } : {}),
+      section: annotationSection(finding),
       severity: finding.severity,
       color: finding.severity === 'critical' ? 'red' : finding.severity === 'warning' ? 'amber' : 'blue',
       message: finding.message,

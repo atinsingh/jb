@@ -12,6 +12,7 @@ import { SANDBOX_WORKDIR, SandboxService } from '../resume-harness/sandbox/sandb
 import { hideWorkspaceFiles, WORKSPACE_VOICE_RULE } from '../resume-harness/workspace-voice';
 import type { ResumeComparisonAnnotation } from './resume-comparison.service';
 import { absentAfterExtraction, ExtractedResume, groundResumeExtraction, mergeExtractedResumes } from './resume-extraction';
+import { AiPassage, AtsDeduction, RequirementJudgment, scoreAiContent, scoreAts, scoreRequirements } from './review-scores';
 import {
   CandidateAtsReviewSession,
   CandidateAtsReviewSessionDocument,
@@ -24,6 +25,7 @@ export interface CandidateResumeReviewInput {
   jobDescription: string;
   missingSections?: string[];
   originalFile?: { filename: string; bytes: Buffer };
+  contentSignals?: Record<string, unknown>;
 }
 
 export interface CandidateResumeReviewResult {
@@ -31,14 +33,16 @@ export interface CandidateResumeReviewResult {
   sessionId: string;
   harness: string;
   modelAlias: string;
-  ats: { score: number; explanation?: string; findings: Array<Record<string, unknown>> };
+  ats: { score: number; explanation?: string; findings: Array<Record<string, unknown>>; deductions?: AtsDeduction[] };
   match: {
     coverage: number;
     explanation?: string;
     matched: string[];
     missing: string[];
     keywordCount: number;
+    requirements?: RequirementJudgment[];
   };
+  aiContent?: { score: number; passages: AiPassage[] };
   annotations: ResumeComparisonAnnotation[];
   extracted?: ExtractedResume;
   absentSections?: string[];
@@ -61,6 +65,7 @@ type DetailedReview = {
   annotations: ResumeComparisonAnnotation[];
   extracted?: unknown;
   absentSections: string[];
+  scores?: unknown;
 };
 
 
@@ -72,6 +77,13 @@ type DetailedReview = {
  * that sandbox, and the selected candidate harness performs the quoted review
  * there before the sandbox is released.
  */
+/** Each sub-score as computed from the latest turn that produced a valid one. */
+type JudgedScores = {
+  ats: ReturnType<typeof scoreAts>;
+  requirements: ReturnType<typeof scoreRequirements>;
+  aiContent: ReturnType<typeof scoreAiContent>;
+};
+
 @Injectable()
 export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgent {
   private readonly logger = new Logger(LiteLlmCandidateResumeReviewAgent.name);
@@ -259,6 +271,7 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
           const desired = this.desiredAnnotationCount(input.resumeText);
           const firstGrounded = this.grounded(first.review.annotations, input.resumeText);
           let detailed = first.review;
+          let judged = this.judgeScores(first.review.scores, input);
           let annotations = firstGrounded;
           let extracted = groundResumeExtraction(first.review.extracted, input.resumeText);
           let absentSections = first.review.absentSections;
@@ -272,8 +285,8 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
             const needsAnnotations = annotations.length < desired;
             if (!needsAnnotations) requestedExtractionRepair = true;
             const repairPrompt = needsAnnotations
-              ? `REPAIR REQUIRED: only ${annotations.length} annotations had exact source quotes and factual fixes. Return the full JSON contract again with at least ${desired} distinct, character-for-character quotes from different résumé lines, plus extracted and absentSections. Do not paraphrase quotes or invent metrics in fixes. Ask for missing facts without supplying fictional examples.`
-              : `REPAIR REQUIRED: extracted was missing or empty. Return the full JSON contract again with extracted populated verbatim from the original résumé (including canonical sections and customSections for any other headings) and absentSections. Keep your exact grounded annotations.`;
+              ? `REPAIR REQUIRED: only ${annotations.length} annotations had exact source quotes and factual fixes. Return the full JSON contract again with at least ${desired} distinct, character-for-character quotes from different résumé lines, plus extracted, absentSections and scores. Do not paraphrase quotes or invent metrics in fixes. Ask for missing facts without supplying fictional examples.`
+              : `REPAIR REQUIRED: extracted was missing or empty. Return the full JSON contract again with extracted populated verbatim from the original résumé (including canonical sections and customSections for any other headings), plus absentSections and scores. Keep your exact grounded annotations.`;
             const repaired = await this.requestReview(
               adapter,
               boot,
@@ -289,6 +302,7 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
               absentSections = repaired.review.absentSections;
             }
             detailed = repaired.review;
+            judged = this.judgeScores(repaired.review.scores, input, judged);
             session.reviewAttempts = reviewTurns.count;
             annotations = this.mergeGrounded(
               annotations,
@@ -305,6 +319,7 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
           const result = this.result(
             sessionId, adapter, alias, ats, detailed, annotations,
             extracted, absentAfterExtraction(absentSections, extracted),
+            judged,
           );
           session.status = 'completed';
           session.result = result;
@@ -368,26 +383,39 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
     annotations: ResumeComparisonAnnotation[],
     extracted: ExtractedResume,
     absentSections: string[],
+    judged: JudgedScores,
   ): CandidateResumeReviewResult {
     const missing = detailed.missing.length ? detailed.missing : ats.keywordGaps;
     const keywordCount = new Set([...detailed.matched, ...missing].map((item) => item.toLowerCase())).size;
+    const atsScore = judged.ats;
+    const requirementScore = judged.requirements;
+    const aiScore = judged.aiContent;
     return {
       source: 'agent-session',
       sessionId,
       harness: adapter.id,
       modelAlias: alias.alias,
       ats: {
-        score: this.score(ats.subScores.sectionCompleteness),
+        score: atsScore ? atsScore.score : this.score(ats.subScores.sectionCompleteness),
         explanation: hideWorkspaceFiles(detailed.atsExplanation),
         findings: ats.suggestions.map((message, index) => ({ code: `AGENT_ATS_${index + 1}`, message: hideWorkspaceFiles(message) })),
+        ...(atsScore ? { deductions: atsScore.deductions.map((item) => ({ ...item, issue: hideWorkspaceFiles(item.issue) })) } : {}),
       },
-      match: {
+      match: requirementScore ? {
+        coverage: requirementScore.coverage,
+        explanation: hideWorkspaceFiles(detailed.matchExplanation),
+        matched: requirementScore.matched,
+        missing: requirementScore.missing,
+        keywordCount: requirementScore.requirements.length,
+        requirements: requirementScore.requirements,
+      } : {
         coverage: this.score(ats.semanticMatch),
         explanation: hideWorkspaceFiles(detailed.matchExplanation),
         matched: detailed.matched,
         missing,
         keywordCount,
       },
+      ...(aiScore ? { aiContent: { score: aiScore.score, passages: aiScore.passages.map((item) => ({ ...item, reason: hideWorkspaceFiles(item.reason) })) } } : {}),
       annotations: annotations.map((annotation, index) => ({
         ...annotation,
         id: `agent-${index + 1}`,
@@ -441,9 +469,15 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
       '# Compare Resume review session',
       'This is a read-only résumé assessment. Never edit files or invent candidate facts.',
       sourcePath
-        ? `Inspect ${sourcePath} directly in this workspace, then read RESUME.txt, JOB.txt, and ATS_RESULT.json. For PDF, use Python pdfminer.high_level.extract_text; for DOCX, use python-docx. The original file is authoritative; RESUME.txt is an extraction aid for exact quotes and highlights.`
-        : 'Read RESUME.txt, JOB.txt, and ATS_RESULT.json before answering.',
-      'Return JSON only with: atsExplanation, matchExplanation, matched, missing, annotations, extracted, absentSections.',
+        ? `Inspect ${sourcePath} directly in this workspace, then read RESUME.txt, JOB.txt, ATS_RESULT.json, and AI_SIGNALS.json when present. For PDF, use Python pdfminer.high_level.extract_text; for DOCX, use python-docx. The original file is authoritative; RESUME.txt is an extraction aid for exact quotes and highlights.`
+        : 'Read RESUME.txt, JOB.txt, ATS_RESULT.json, and AI_SIGNALS.json when present before answering.',
+      'Return JSON only with: atsExplanation, matchExplanation, matched, missing, annotations, extracted, absentSections, scores.',
+      'scores schema: { atsDeductions: [{ issue, quote?, points }], requirements: [{ requirement, priority: "required"|"preferred", status: "met"|"partial"|"missing", evidence? }], aiContent: { likelihood: 0-100, passages: [{ quote, reason }] } }.',
+      'ATS rubric: judge the ORIGINAL file when present, not only RESUME.txt. Deduct for content a real ATS parser would lose or misread: multi-column layout or tables/text boxes (10-20), contact details only in a header or footer (5-10), non-standard section headings (3-5 each), missing or inconsistent dates (5), missing email or phone (10), images, icons or graphics carrying text (10-20), unusual characters or fonts (3-5), length far outside 1-2 pages (5). One deduction per distinct problem, points 1-25. Quote the exact résumé text when the problem is in a specific line. An empty list means the file is fully parseable; do not deduct for writing quality here.',
+      'requirements: list every requirement JOB.txt actually states, copying its wording. Mark each required or preferred as JOB.txt says; unmarked means required. Judge met, partial or missing on real evidence, including seniority and domain. evidence must be an exact consecutive quote from RESUME.txt. Never mark met or partial without evidence.',
+      'Quotes and deductions: atsDeductions[].quote and aiContent.passages[].quote must be exact consecutive quotes copied from RESUME.txt. Omit quote for layout, header/footer, or missing-item problems that are not verbatim in RESUME.txt. Deductions are only for real problems, each with points of 1 or more; do not list passing checks.',
+      'Evidence and passage quotes: requirements[].evidence and aiContent.passages[].quote must each be a verbatim multi-word phrase from RESUME.txt: a bullet clause or phrase of at least two words and at least 12 characters, never a single skill name or single word.',
+      'aiContent: estimate how likely the résumé text was machine-generated. Use AI_SIGNALS.json (stylometric signals, when present) only as input, never as the verdict. Quote the specific passages that drive the estimate, each with a short reason. Plain, concise human writing is not evidence of generation.',
       'extracted schema: { fullName, email, phone, location, linkedin, github, website, headline, summary, skills: string[], experience: [{ title, company, location, startDate, endDate, current, description, achievements: string[] }], education: [{ degree, institution, location, startDate, endDate, gpa, description }], achievements: string[], certifications: [{ name, issuer, date }], projects: [{ name, description, technologies: string[], url, startDate, endDate }], languages: [{ language, proficiency }], customSections: [{ heading, items: string[] }] }. Copy consecutive source text only. Do not paraphrase, improve, or add employers, dates, metrics, or skills.',
       'Equate headings by meaning. Engineering Description, professional profile, objective, and about are summary. Work history, career history, and employment are experience. Technical stack and core competencies are skills. Academic background is education. Preserve any additional non-standard sections (such as Publications, Open Source, Volunteer, Speaking, Patents, Leadership, or Coursework) verbatim in customSections using their original heading.',
       'MISSING_SECTIONS.json lists canonical sections already known to have no content. It is empty when the original file must be read. Do not treat an unfamiliar heading as a missing summary.',
@@ -456,8 +490,7 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
       'A closed employment date range is not current employment. Do not call a role current unless the source explicitly says Present or Current.',
       'Use sections personal, summary, experience, skills, education, projects, achievements, certifications, or languages.',
       `Produce ${this.desiredAnnotationCount(input.resumeText)}-${Math.max(10, this.desiredAnnotationCount(input.resumeText))} useful annotations. Cover different bullets and sections; do not repeat the same issue.`,
-      'Keep each explanation under 80 words, each annotation message under 35 words, and each fix under 45 words. Quote only the shortest consecutive source passage that identifies the issue. Return compact JSON without a reasoning narrative. Read the required context together where practical; do not repeatedly read unchanged files.',
-      'Writing-style detection is outside this session. Do not score writing style or comment on whether the text sounds generated.',
+      'Keep each explanation under 80 words, each annotation message under 35 words, and each fix under 45 words. For annotations, quote only the shortest consecutive source passage that identifies the issue. Return compact JSON without a reasoning narrative. Read the required context together where practical; do not repeatedly read unchanged files.',
       WORKSPACE_VOICE_RULE,
     ].join('\n');
     const files: HarnessContextFile[] = [
@@ -468,11 +501,12 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
       { path: 'MISSING_SECTIONS.json', contents: JSON.stringify(input.missingSections || []) },
     ];
     if (sourcePath) files.push({ path: sourcePath, bytes: input.originalFile!.bytes });
+    if (input.contentSignals) files.push({ path: 'AI_SIGNALS.json', contents: JSON.stringify(input.contentSignals) });
     return files;
   }
 
   private reviewPrompt(): string {
-    return `Perform the Compare Resume assessment now. Inspect ORIGINAL_RESUME.pdf or ORIGINAL_RESUME.docx when present, then read RESUME.txt, JOB.txt, and ATS_RESULT.json. Return only the JSON contract from AGENTS.md, including extracted and absentSections. Equate headings such as Engineering Description to summary and copy that text verbatim. Every annotation quote must be copied exactly from RESUME.txt. ${WORKSPACE_VOICE_RULE}`;
+    return `Perform the Compare Resume assessment now. Inspect ORIGINAL_RESUME.pdf or ORIGINAL_RESUME.docx when present, then read RESUME.txt, JOB.txt, ATS_RESULT.json, and AI_SIGNALS.json when present. Return only the JSON contract from AGENTS.md, including extracted, absentSections and scores. Equate headings such as Engineering Description to summary and copy that text verbatim. Every annotation quote must be copied exactly from RESUME.txt. ${WORKSPACE_VOICE_RULE}`;
   }
 
   private async requestReview(
@@ -492,7 +526,7 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
           adapter,
           boot,
           sandboxId,
-          `The prior response was not valid complete JSON for the required review contract. Inspect the original résumé file when present, then read RESUME.txt, JOB.txt and ATS_RESULT.json again. Return one complete compact JSON object only, with atsExplanation, matchExplanation, matched, missing, annotations, extracted, and absentSections. Equate headings such as Engineering Description to summary and copy that text verbatim. Use short messages and fixes, exact résumé quotes, no markdown or prose outside JSON. ${WORKSPACE_VOICE_RULE}`,
+          `The prior response was not valid complete JSON for the required review contract. Inspect the original résumé file when present, then read RESUME.txt, JOB.txt, ATS_RESULT.json and AI_SIGNALS.json when present again. Return one complete compact JSON object only, with atsExplanation, matchExplanation, matched, missing, annotations, extracted, absentSections, and scores. Equate headings such as Engineering Description to summary and copy that text verbatim. Use short messages and fixes, exact résumé quotes, no markdown or prose outside JSON. ${WORKSPACE_VOICE_RULE}`,
           turns,
         );
       }
@@ -555,6 +589,16 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
     return response.trim();
   }
 
+  /** Scores each sub-score from this turn's judgment, keeping the previous valid one when this turn yields none. */
+  private judgeScores(scores: unknown, input: CandidateResumeReviewInput, previous?: JudgedScores): JudgedScores {
+    const judged = (scores ?? {}) as Record<string, unknown>;
+    return {
+      ats: scoreAts(judged.atsDeductions, input.resumeText) ?? previous?.ats ?? null,
+      requirements: scoreRequirements(judged.requirements, input.jobDescription, input.resumeText) ?? previous?.requirements ?? null,
+      aiContent: scoreAiContent(judged.aiContent, input.resumeText) ?? previous?.aiContent ?? null,
+    };
+  }
+
   private parseReview(raw: string): DetailedReview {
     let value: any;
     for (let start = raw.indexOf('{'); start >= 0; start = raw.indexOf('{', start + 1)) {
@@ -588,6 +632,7 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
       })),
       extracted: value.extracted && typeof value.extracted === 'object' ? value.extracted : undefined,
       absentSections: this.strings(value.absentSections),
+      scores: value.scores && typeof value.scores === 'object' && !Array.isArray(value.scores) ? value.scores : undefined,
     };
   }
 

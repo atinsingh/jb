@@ -23,6 +23,8 @@ export interface AtsFinding {
   message: string;
   /** The concrete edit that resolves it. */
   fix: string;
+  /** Exact résumé text the finding refers to, when a reviewer quoted it. */
+  quote?: string;
 }
 
 /** The generic, document-only result. Pure output of AtsParseabilityService. */

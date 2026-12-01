@@ -824,4 +824,249 @@ describe('ResumeComparisonService', () => {
       NotFoundException,
     );
   });
+
+  it('takes the ATS and AI-content scores from a finished agent review and records them (JOB-167)', async () => {
+    agent.beginReview.mockResolvedValueOnce({
+      pending: false,
+      result: {
+        source: 'agent-session', sessionId: 'cached-ats', harness: 'opencode', modelAlias: 'automatic',
+        annotations: [],
+        ats: { score: 62, findings: [], deductions: [
+          { issue: 'Two-column layout', points: 20 },
+          { issue: 'Contact details only in footer', points: 18 },
+        ] },
+        aiContent: { score: 71, passages: [{ quote: 'Results-driven', reason: 'stock phrase' }] },
+      },
+    });
+
+    const result = await service.compare('resume-1', userId, { jobDescription: 'TypeScript and AWS required.' });
+
+    expect(result.ats.score).toBe(62);
+    expect(result.ats.preliminary).toBe(false);
+    expect(result.ats.explanation).toContain('62%');
+    expect(result.ats.explanation).toContain('Two-column layout');
+    expect(result.aiContent.composite).toBe(71);
+    expect(result.aiContent.preliminary).toBe(false);
+    expect(resumeModel.updateOne).toHaveBeenCalledWith(
+      expect.anything(),
+      { $push: { comparisonHistory: { $each: [expect.objectContaining({ sessionId: 'cached-ats', atsScore: 62, contentScore: 71 })], $slice: -500 } } },
+    );
+    expect(resumeModel.updateOne).toHaveBeenCalledWith(
+      expect.anything(),
+      { $set: expect.objectContaining({ 'comparisonHistory.$[entry].atsScore': 62, 'comparisonHistory.$[entry].contentScore': 71 }) },
+      { arrayFilters: [{ 'entry.sessionId': 'cached-ats' }] },
+    );
+  });
+
+  it('marks ATS and AI-content scores preliminary while the review runs and sends content signals to it (JOB-167)', async () => {
+    const pending = await service.compare('resume-1', userId, { jobDescription: 'TypeScript and AWS required.' });
+
+    expect(pending.ats.preliminary).toBe(true);
+    expect(pending.aiContent.preliminary).toBe(true);
+    expect(agent.beginReview).toHaveBeenCalledWith(
+      expect.objectContaining({ contentSignals: expect.objectContaining({ stockPhrases: expect.anything() }) }),
+      expect.anything(),
+    );
+  });
+
+  it('keeps the deterministic ATS score for a legacy agent result without deductions (JOB-167)', async () => {
+    const deterministic = new AtsParseabilityService().check({ structured: resume as any }).score;
+    agent.beginReview.mockResolvedValueOnce({
+      pending: false,
+      result: {
+        source: 'agent-session', sessionId: 'legacy-ats', harness: 'opencode', modelAlias: 'automatic',
+        annotations: [], ats: { score: 100, findings: [] },
+      },
+    });
+
+    const result = await service.compare('resume-1', userId, { jobDescription: 'TypeScript and AWS required.' });
+
+    expect(deterministic).toBeLessThan(100);
+    expect(result.ats.score).toBe(deterministic);
+    expect(result.ats.preliminary).toBe(true);
+  });
+
+  it('returns final ATS and AI-content scores from a completed review and records them on the history entry (JOB-167)', async () => {
+    reviews.findOne.mockReturnValue({ exec: async () => ({
+      status: 'completed',
+      jobText: 'TypeScript and AWS required.',
+      result: {
+        annotations: [],
+        match: { coverage: 64, explanation: 'Most required skills are evidenced.', matched: ['TypeScript'], missing: ['Docker'], keywordCount: 2 },
+        ats: { score: 62, findings: [], deductions: [{ issue: 'Two-column layout', points: 20 }] },
+        aiContent: { score: 71, passages: [{ quote: 'Results-driven engineer', reason: 'Stock opener.' }] },
+      },
+    }) });
+
+    const comments = await service.reviewComments('resume-1', userId, 'review-1');
+
+    expect(comments.ats).toEqual(expect.objectContaining({ score: 62, preliminary: false, missingSections: expect.any(Array) }));
+    expect(comments.aiContent).toEqual(expect.objectContaining({ composite: 71, preliminary: false }));
+    expect(comments.aiContent?.passages).toEqual([{ quote: 'Results-driven engineer', reason: 'Stock opener.' }]);
+    expect(resumeModel.updateOne).toHaveBeenCalledWith(
+      expect.anything(),
+      { $set: {
+        'comparisonHistory.$[entry].jobMatchScore': 64,
+        'comparisonHistory.$[entry].atsScore': 62,
+        'comparisonHistory.$[entry].contentScore': 71,
+      } },
+      { arrayFilters: [{ 'entry.sessionId': 'review-1' }] },
+    );
+  });
+
+  it('returns the agent ATS with its missing-sections notice once the review is final (JOB-167)', async () => {
+    reviews.findOne.mockReturnValue({ exec: async () => ({
+      status: 'completed', jobText: 'TypeScript and AWS required.',
+      result: {
+        annotations: [], absentSections: ['education'],
+        ats: { score: 62, findings: [], deductions: [{ issue: 'Two-column layout', points: 20 }] },
+      },
+    }) });
+
+    const comments = await service.reviewComments('resume-1', userId, 'review-1');
+
+    expect(comments.ats?.explanation).toContain('Missing sections: Education.');
+    expect(comments.ats?.missingSections).toEqual(['education']);
+  });
+
+  it('omits the ATS score from review comments while the agent ATS is not final (JOB-167)', async () => {
+    reviews.findOne.mockReturnValue({ exec: async () => ({
+      status: 'completed', jobText: 'TypeScript and AWS required.',
+      result: { annotations: [], ats: { score: 62, findings: [] } },
+    }) });
+
+    const comments = await service.reviewComments('resume-1', userId, 'review-1');
+
+    expect(comments.ats).toBeUndefined();
+  });
+
+  it('lists only the agent deductions as ATS findings once the review is final (JOB-167)', async () => {
+    agent.beginReview.mockResolvedValueOnce({
+      pending: false,
+      result: {
+        source: 'agent-session', sessionId: 'cached-findings', harness: 'opencode', modelAlias: 'automatic',
+        annotations: [],
+        ats: { score: 62, findings: [], deductions: [{ issue: 'Two-column layout', quote: 'Skills', points: 20 }] },
+      },
+    });
+
+    const result = await service.compare('resume-1', userId, { jobDescription: 'TypeScript and AWS required.' });
+
+    expect(result.ats.findings).toEqual([{
+      code: 'AGENT_ATS_1', severity: 'warning', message: 'Two-column layout',
+      fix: 'Make this readable to an ATS parser.', quote: 'Skills',
+    }]);
+  });
+
+  it('keeps a score that finished before its history entry landed (JOB-167)', async () => {
+    let onComplete: any;
+    agent.beginReview.mockImplementationOnce(async (_input: any, options: any) => {
+      onComplete = options.onComplete;
+      return { pending: true, sessionId: 'review-1' };
+    });
+    const log: string[] = [];
+    let landEntry!: () => void;
+    resumeModel.updateOne
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        landEntry = () => { log.push('history entry landed'); resolve({ modifiedCount: 1 }); };
+      }))
+      .mockImplementationOnce(async () => { log.push('score set before entry landed'); return { modifiedCount: 1 }; })
+      .mockImplementationOnce(async () => { log.push('score set after entry landed'); return { modifiedCount: 1 }; });
+
+    const pending = service.compare('resume-1', userId, { jobDescription: 'TypeScript and AWS required.' });
+    await new Promise((resolve) => setImmediate(resolve));
+    onComplete({ sessionId: 'review-1', ats: { score: 62, findings: [], deductions: [{ issue: 'Two-column layout', points: 20 }] }, annotations: [] });
+    landEntry();
+    await pending;
+
+    expect(log).toEqual(['score set before entry landed', 'history entry landed', 'score set after entry landed']);
+    expect(resumeModel.updateOne).toHaveBeenLastCalledWith(
+      expect.anything(),
+      { $set: { 'comparisonHistory.$[entry].atsScore': 62 } },
+      { arrayFilters: [{ 'entry.sessionId': 'review-1' }] },
+    );
+  });
+
+  it('records a pending review that completed without a callback attached (JOB-167)', async () => {
+    reviews.findOne.mockReturnValueOnce({ exec: async () => ({
+      status: 'completed',
+      result: { sessionId: 'review-1', ats: { score: 62, findings: [], deductions: [{ issue: 'Two-column layout', points: 20 }] } },
+    }) });
+
+    const pending = await service.compare('resume-1', userId, { jobDescription: 'TypeScript and AWS required.' });
+
+    expect(pending.pending).toBe(true);
+    expect(resumeModel.updateOne).toHaveBeenCalledWith(
+      expect.anything(),
+      { $set: { 'comparisonHistory.$[entry].atsScore': 62 } },
+      { arrayFilters: [{ 'entry.sessionId': 'review-1' }] },
+    );
+  });
+
+  it('records a review that finishes synchronously inside beginReview without a ReferenceError (JOB-167)', async () => {
+    agent.beginReview.mockImplementationOnce(async (_input: any, options: any) => {
+      options.onComplete({ sessionId: 'review-1', ats: { score: 62, findings: [], deductions: [{ issue: 'Two-column layout', points: 20 }] }, annotations: [] });
+      return { pending: true, sessionId: 'review-1' };
+    });
+
+    await expect(service.compare('resume-1', userId, { jobDescription: 'TypeScript and AWS required.' }))
+      .resolves.toEqual(expect.objectContaining({ pending: true }));
+    expect(resumeModel.updateOne).toHaveBeenCalledWith(
+      expect.anything(),
+      { $set: { 'comparisonHistory.$[entry].atsScore': 62 } },
+      { arrayFilters: [{ 'entry.sessionId': 'review-1' }] },
+    );
+  });
+
+  it('drops deterministic ATS annotations once the agent ATS is final, even with no deductions (JOB-167)', async () => {
+    const deterministicCodes = new AtsParseabilityService().check({ structured: resume as any }).findings.map((finding) => finding.code);
+    expect(deterministicCodes.length).toBeGreaterThan(0);
+    agent.beginReview.mockResolvedValueOnce({
+      pending: false,
+      result: {
+        source: 'agent-session', sessionId: 'clean-ats', harness: 'opencode', modelAlias: 'automatic',
+        annotations: [], ats: { score: 100, findings: [], deductions: [] },
+      },
+    });
+
+    const result = await service.compare('resume-1', userId, { jobDescription: 'TypeScript and AWS required.' });
+
+    expect(result.annotations.filter((annotation) => deterministicCodes.includes(annotation.id))).toEqual([]);
+  });
+
+  it('annotates a final agent ATS deduction with its quote (JOB-167)', async () => {
+    agent.beginReview.mockResolvedValueOnce({
+      pending: false,
+      result: {
+        source: 'agent-session', sessionId: 'quoted-ats', harness: 'opencode', modelAlias: 'automatic',
+        annotations: [], ats: { score: 62, findings: [], deductions: [{ issue: 'Two-column layout', quote: 'Skills', points: 20 }] },
+      },
+    });
+
+    const result = await service.compare('resume-1', userId, { jobDescription: 'TypeScript and AWS required.' });
+
+    expect(result.annotations).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'AGENT_ATS_1', message: 'Two-column layout', quote: 'Skills' }),
+    ]));
+  });
+
+  it('files an agent ATS deduction under the section its wording names (JOB-167)', async () => {
+    agent.beginReview.mockResolvedValueOnce({
+      pending: false,
+      result: {
+        source: 'agent-session', sessionId: 'sectioned-ats', harness: 'opencode', modelAlias: 'automatic',
+        annotations: [], ats: { score: 75, findings: [], deductions: [
+          { issue: 'Contact details only in the page header', points: 10 },
+          { issue: 'Missing dates in work history', points: 5 },
+        ] },
+      },
+    });
+
+    const result = await service.compare('resume-1', userId, { jobDescription: 'TypeScript and AWS required.' });
+
+    expect(result.annotations).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'AGENT_ATS_1', section: 'personal' }),
+      expect.objectContaining({ id: 'AGENT_ATS_2', section: 'experience' }),
+    ]));
+  });
 });

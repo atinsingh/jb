@@ -239,16 +239,33 @@ const aiSignalLabels = {
   readability: 'Readability pattern',
 };
 
+/** Caption for a score the written review finalizes: preliminary while it runs, marked unavailable once it has stopped. */
+function reviewCaption(assessment, preliminary, finalText, preliminaryText, unavailableText) {
+  if (!preliminary) return finalText;
+  return assessment?.pending ? `${preliminaryText} — final score when the review finishes` : unavailableText;
+}
+
 function AiPatternBreakdown({ result }) {
   const signals = Object.entries(result?.signals || {}).filter(([, signal]) =>
     Number.isFinite(signal?.likelihood),
   );
-  if (!signals.length) return null;
+  // Once the review has scored the wording, its quoted passages explain the number;
+  // the pattern signals were only inputs to that judgment.
+  const reviewed = result?.preliminary === false;
+  const passages = reviewed && Array.isArray(result?.passages) ? result.passages : [];
+  if (!signals.length && !passages.length) return null;
 
   return (
     <details data-testid="ai-pattern-breakdown" style={{ margin: '-3px 0 12px', fontSize: 11.5 }}>
       <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Why {result.composite}%?</summary>
       <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
+        {passages.map((passage, index) => (
+          <div key={`passage-${index}`} data-testid="ai-content-passage" style={{ borderLeft: '2px solid var(--jb-v3-accent-line)', paddingLeft: 8 }}>
+            <div>“{passage.quote}”</div>
+            <div style={{ color: 'var(--jb-v3-fg-3)', lineHeight: 1.4, marginTop: 2 }}>{passage.reason}</div>
+          </div>
+        ))}
+        {reviewed && signals.length > 0 && <div style={{ color: 'var(--jb-v3-fg-3)', marginTop: 4 }}>Pattern signals the review considered:</div>}
         {signals.map(([key, signal]) => (
           <div key={key} style={{ borderLeft: '2px solid var(--jb-v3-line)', paddingLeft: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
@@ -465,15 +482,16 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
             pending: false,
             annotations: status.annotations || [],
             ...(status.match ? { match: status.match } : {}),
-            ats: { ...base.ats, missingSections },
+            ats: status.ats ? { ...status.ats, missingSections } : { ...base.ats, missingSections },
+            ...(status.aiContent ? { aiContent: status.aiContent } : {}),
           };
         });
         return;
       }
       if (status?.status === 'failed') {
         setMessage(result.match?.coverage == null
-          ? 'The written review did not finish, so there is no job match score for this posting.'
-          : 'The written review did not finish. The job match shown is the preliminary keyword check.');
+          ? 'The written review did not finish, so there is no job match score for this posting. The other scores are preliminary checks.'
+          : 'The written review did not finish. The scores shown are preliminary checks.');
         setAssessment((current) => (current ? { ...current, pending: false } : current));
         return;
       }
@@ -905,15 +923,16 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
           <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Comparison</h3>
           {comparing && !assessment ? <ComparisonLoading scores /> : <>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9, marginBottom: 14 }}>
-            <Score label="ATS Match Percentage" value={assessment?.ats?.score} suffix="%" testId="compare-ats-score" cardTestId="compare-ats-card" caption="Document compatibility" />
-            <Score label="Job Match" value={assessment?.match?.coverage} suffix="%" testId="compare-match-score" cardTestId="compare-match-card" caption={assessment?.match?.preliminary ? 'Preliminary keyword check' + (assessment.pending ? ' — final score when the review finishes' : '') : 'Required skills covered'} />
-            <Score label="Content patterns" value={assessment?.aiContent?.composite} suffix="%" testId="compare-ai-score" cardTestId="compare-ai-card" caption="Writing pattern score" wide />
+            <Score label="ATS Match Percentage" value={assessment?.ats?.score} suffix="%" testId="compare-ats-score" cardTestId="compare-ats-card" caption={reviewCaption(assessment, assessment?.ats?.preliminary, 'Document compatibility', 'Preliminary document check', 'Document check (written review unavailable)')} />
+            <Score label="Job Match" value={assessment?.match?.coverage} suffix="%" testId="compare-match-score" cardTestId="compare-match-card" caption={reviewCaption(assessment, assessment?.match?.preliminary, 'Required skills covered', 'Preliminary keyword check', 'Keyword check (written review unavailable)')} />
+            <Score label="Content patterns" value={assessment?.aiContent?.composite} suffix="%" testId="compare-ai-score" cardTestId="compare-ai-card" caption={assessment?.aiContent?.preliminary === undefined ? 'Content patterns score' : reviewCaption(assessment, assessment.aiContent.preliminary, 'Writing review', 'Preliminary pattern check', 'Pattern check (written review unavailable)')} wide />
           </div>
-          {(assessment?.ats?.explanation || assessment?.match?.explanation) && (
+          {(assessment?.ats?.explanation || assessment?.match?.explanation || assessment?.aiContent?.explanation) && (
             <details data-testid="comparison-score-reasons" style={{ fontSize: 11.5, margin: '0 0 12px' }}>
               <summary style={{ cursor: 'pointer', fontWeight: 700 }}>How scoring works</summary>
               {assessment?.ats?.explanation ? <p><strong>ATS:</strong> {assessment.ats.explanation}</p> : null}
               {assessment?.match?.explanation ? <p><strong>Job match:</strong> {assessment.match.explanation}</p> : null}
+              {assessment?.aiContent?.explanation ? <p><strong>Content:</strong> {assessment.aiContent.explanation}</p> : null}
             </details>
           )}
           <AiPatternBreakdown result={assessment?.aiContent} />

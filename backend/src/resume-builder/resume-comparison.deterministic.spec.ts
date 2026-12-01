@@ -33,7 +33,7 @@ describe('deterministic candidate comparison', () => {
     const refreshed = await service.compare('resume-1', '507f1f77bcf86cd799439011', { ...input, forceRefresh: true });
     expect(first.ats.score).toBe(ats.check({ structured: resume }).score);
     expect(first.match).toMatchObject(match.match(resume, input.jobDescription));
-    expect(first.aiContent).toEqual(content.analyze('Jordan Reyes\njordan@example.com\n4165551234\nResults-driven TypeScript engineer.\nTypeScript\nEngineer\nAcme\nBuilt TypeScript APIs.\nBSc\nExample University'));
+    expect(first.aiContent).toEqual({ ...content.analyze('Jordan Reyes\njordan@example.com\n4165551234\nResults-driven TypeScript engineer.\nTypeScript\nEngineer\nAcme\nBuilt TypeScript APIs.\nBSc\nExample University'), preliminary: true });
     expect([refreshed.ats.score, refreshed.match.coverage, refreshed.aiContent.composite])
       .toEqual([first.ats.score, first.match.coverage, first.aiContent.composite]);
     expect(first.annotations).toEqual(expect.arrayContaining([
