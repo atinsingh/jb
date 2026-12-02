@@ -17,6 +17,7 @@ export type UserDocument = HydratedDocument<User>;
       ret.id = ret._id?.toString?.() ?? ret._id;
       delete ret._id;
       delete ret.__v;
+      delete ret.pictureKey;
       if (ret.loginHistory) ret.loginHistory = ret.loginHistory.map(({ at, method }) => ({ at, method }));
       if (ret.password !== undefined) {
         delete ret.password;
@@ -43,6 +44,10 @@ export class User {
 
   @Prop()
   picture?: string;
+
+  // Storage object key for an uploaded picture; a fresh link is signed from it on read.
+  @Prop()
+  pictureKey?: string;
 
   @Prop({ enum: ['local', 'google', 'linkedin'], default: 'local' })
   provider: AuthProvider;

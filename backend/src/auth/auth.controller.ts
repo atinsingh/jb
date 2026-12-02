@@ -1,9 +1,11 @@
-import { Body, Controller, Get, Patch, UseGuards, Request, Logger } from '@nestjs/common';
+import { Body, Controller, Get, Patch, UseGuards, Request, Logger, Optional } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { SupabaseUserSyncService } from './supabase-user-sync.service';
 import { SwitchWorkspaceDto } from './dto/switch-workspace.dto';
+import { StorageService } from '../storage';
+import { publicPicture } from '../users/users.service';
 
 /**
  * What is left of the auth controller after Supabase took over identity.
@@ -22,7 +24,10 @@ import { SwitchWorkspaceDto } from './dto/switch-workspace.dto';
 export class AuthController {
   private readonly logger = new Logger(AuthController.name);
 
-  constructor(private readonly userSync: SupabaseUserSyncService) {}
+  constructor(
+    private readonly userSync: SupabaseUserSyncService,
+    @Optional() private readonly storage?: StorageService,
+  ) {}
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
@@ -32,7 +37,11 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getCurrentUser(@Request() req) {
     this.logger.debug(`Getting current user: ${req.user?.email || 'unknown'}`);
-    return { user: req.user };
+    const user = req.user;
+    const plain = typeof user.toJSON === 'function' ? user.toJSON() : { ...user };
+    delete plain.pictureKey;
+    plain.picture = await publicPicture(this.storage, user);
+    return { user: plain };
   }
 
   @Get('login-history')

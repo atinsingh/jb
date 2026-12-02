@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException, InternalServerErrorException, ConflictException, Logger } from '@nestjs/common';
+import { Injectable, Optional, BadRequestException, NotFoundException, InternalServerErrorException, ConflictException, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { ConfigService } from '@nestjs/config';
@@ -14,6 +14,8 @@ import { presentConciergeBooking } from './concierge-payout';
 import { sendConciergeHoursBooked } from './concierge-booking-mail';
 import { EMPLOYER_PLANS } from '../employer-billing/employer-plans';
 import { CreateCheckoutSessionDto, CancelSubscriptionDto } from './dto';
+import { StorageService } from '../storage';
+import { publicPicture } from '../users/users.service';
 import {
   buildLiveStripeTiers,
   fetchConfiguredStripePrices,
@@ -43,6 +45,7 @@ export class BillingService {
     @InjectModel(ConciergeBooking.name)
     private bookingModel: Model<ConciergeBookingDocument>,
     private configService: ConfigService,
+    @Optional() private readonly storage?: StorageService,
   ) {
     const stripeSecretKey = this.configService.get<string>('STRIPE_SECRET_KEY', '');
     if (!stripeSecretKey) {
@@ -694,8 +697,8 @@ export class BillingService {
     const coaches = await this.userModel.find({
       'conciergeProfile.published': true,
       connectPayoutsEnabled: true,
-    }).select('name conciergeProfile');
-    return coaches.map((coach) => ({
+    }).select('name conciergeProfile picture pictureKey');
+    return Promise.all(coaches.map(async (coach) => ({
       id: coach._id.toString(),
       name: coach.name || 'Coach',
       headline: coach.conciergeProfile?.headline,
@@ -708,7 +711,8 @@ export class BillingService {
       durations: (coach.conciergeProfile?.durations || [])
         .filter((row) => conciergeDurationAllowed(Number(row.minutes)) && conciergeDurationLink(row.url))
         .map((row) => row.minutes),
-    }));
+      picture: await publicPicture(this.storage, coach),
+    })));
   }
 
   async createConciergeCheckout(candidate: UserDocument, employerId: string, minutes: number): Promise<{ url: string }> {

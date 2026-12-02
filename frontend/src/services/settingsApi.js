@@ -53,6 +53,21 @@ export const uploadProfilePicture = async (file) => {
   return response.json();
 };
 
+// DELETE /api/users/profile/picture — clears the profile picture
+export const removeProfilePicture = async () => {
+  const token = await getAccessToken();
+  const response = await fetch(`${API_URL}/api/users/profile/picture`, {
+    method: 'DELETE',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ message: 'Could not remove photo' }));
+    throw new Error(error.message || 'Could not remove photo');
+  }
+  return response.json();
+};
+
 // Supabase owns the identity, so an email change goes to it. It emails BOTH
 // the old and new address to confirm, which is why no current password is
 // asked for here - proving control of the mailbox is the stronger check.

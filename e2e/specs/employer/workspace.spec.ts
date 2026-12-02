@@ -110,7 +110,7 @@ test('settings publishes a concierge profile only once its checklist is complete
   await panel.getByLabel('Duration', { exact: true }).selectOption('60');
   await panel.getByLabel('Calendar link', { exact: true }).fill('https://meet.google.com/abc-defg-hij');
   await panel.getByRole('button', { name: 'Add a duration' }).click();
-  await expect(panel.getByRole('button', { name: 'Update' })).toHaveCount(2);
+  await expect(panel.getByRole('button', { name: 'Update', exact: true })).toHaveCount(2);
   await expect(panel.getByRole('button', { name: 'Delete' })).toHaveCount(2);
   await expect(publish).toBeEnabled();
   await publish.check();
@@ -124,6 +124,88 @@ test('settings publishes a concierge profile only once its checklist is complete
     ],
   });
   expect(typeof saved.conciergeProfile.hourlyRate).toBe('number');
+});
+
+test('concierge profile photo uploads, validates, and removes', async ({ page, guards }) => {
+  guards.allowFailures('/api/users/profile/picture'); // the server rejects the invalid image on purpose
+  guards.allowConsoleErrors(); // and the browser logs that rejected request
+  const user = { name: 'Employer Review', email: 'employer@example.com', phone: '', location: '' };
+  const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  const pictureUrl = `data:image/png;base64,${pngBase64}`;
+  const replacementUrl = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  let uploads = 0;
+  let removals = 0;
+  await page.route('**/api/users/profile', (route) => route.fulfill({ json: { user } }));
+  await page.route('**/api/users/profile/picture', (route) => {
+    if (route.request().method() === 'DELETE') {
+      removals += 1;
+      return route.fulfill({ json: { message: 'Profile picture removed', user } });
+    }
+    uploads += 1;
+    if (uploads === 3) return route.fulfill({ status: 400, json: { message: 'Invalid image. Use a JPG, PNG, GIF, or WEBP file.' } });
+    const url = uploads === 1 ? pictureUrl : replacementUrl;
+    return route.fulfill({ json: { message: 'Profile picture updated', user: { ...user, picture: url }, pictureUrl: url } });
+  });
+  await page.route('**/api/employer/billing/connect', (route) => route.fulfill({ json: { payoutsEnabled: true, chargesEnabled: true, detailsSubmitted: true } }));
+  await page.route('**/api/employer/billing/concierge/bookings', (route) => route.fulfill({ json: { bookings: [] } }));
+  await page.goto('/employer/settings');
+  const panel = page.getByRole('region', { name: 'Concierge profile' });
+  await expect(panel.getByText('ER', { exact: true })).toBeVisible();
+
+  const upload = panel.getByLabel(/^(Upload|Replace) photo$/);
+  await upload.setInputFiles({ name: 'avatar.png', mimeType: 'image/png', buffer: Buffer.from(pngBase64, 'base64') });
+  await expect(panel.getByRole('img', { name: 'Your profile photo' })).toHaveAttribute('src', pictureUrl);
+  await expect(panel.getByText('Photo updated.', { exact: true })).toBeVisible();
+  expect(uploads).toBe(1);
+
+  await upload.setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not an image') });
+  await expect(panel.getByText('Use a JPG, PNG, GIF, or WEBP image.', { exact: true })).toBeVisible();
+  expect(uploads).toBe(1);
+
+  await upload.setInputFiles({ name: 'big.png', mimeType: 'image/png', buffer: Buffer.alloc(5 * 1024 * 1024 + 1) });
+  await expect(panel.getByText('Photo must be 5 MB or smaller.', { exact: true })).toBeVisible();
+  expect(uploads).toBe(1);
+
+  await upload.setInputFiles({ name: 'empty.png', mimeType: 'image/png', buffer: Buffer.alloc(0) });
+  await expect(panel.getByText('Choose a non-empty image file.', { exact: true })).toBeVisible();
+  expect(uploads).toBe(1);
+
+  await expect(panel.getByLabel('Replace photo', { exact: true })).toBeVisible();
+  await panel.getByLabel('Replace photo', { exact: true }).setInputFiles({ name: 'avatar.gif', mimeType: 'image/gif', buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64') });
+  await expect(panel.getByRole('img', { name: 'Your profile photo' })).toHaveAttribute('src', replacementUrl);
+  expect(uploads).toBe(2);
+
+  await panel.getByLabel('Replace photo', { exact: true }).setInputFiles({ name: 'avatar.png', mimeType: 'image/png', buffer: Buffer.from(pngBase64, 'base64') });
+  await expect(panel.getByText('Invalid image. Use a JPG, PNG, GIF, or WEBP file.', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('img', { name: 'Your profile photo' })).toHaveAttribute('src', replacementUrl);
+  expect(uploads).toBe(3);
+
+  await panel.getByRole('button', { name: 'Remove photo' }).click();
+  await expect(panel.getByText('Photo removed.', { exact: true })).toBeVisible();
+  await expect(panel.getByText('ER', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('img', { name: 'Your profile photo' })).toHaveCount(0);
+  expect(removals).toBe(1);
+});
+
+test('a profile photo that fails to load falls back to initials and can still be removed', async ({ page, guards }) => {
+  guards.allowConsoleErrors(); // the photo request is aborted on purpose
+  const user = { name: 'Employer Review', email: 'employer@example.com', phone: '', location: '', picture: 'https://photos.invalid/broken.png' };
+  let removals = 0;
+  await page.route('**/photos.invalid/**', (route) => route.abort());
+  await page.route('**/api/users/profile', (route) => route.fulfill({ json: { user } }));
+  await page.route('**/api/users/profile/picture', (route) => {
+    removals += 1;
+    return route.fulfill({ json: { message: 'Profile picture removed', user: { ...user, picture: undefined } } });
+  });
+  await page.route('**/api/employer/billing/connect', (route) => route.fulfill({ json: { payoutsEnabled: true, chargesEnabled: true, detailsSubmitted: true } }));
+  await page.route('**/api/employer/billing/concierge/bookings', (route) => route.fulfill({ json: { bookings: [] } }));
+  await page.goto('/employer/settings');
+  const panel = page.getByRole('region', { name: 'Concierge profile' });
+  await expect(panel.getByText('ER', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('img', { name: 'Your profile photo' })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Remove photo' }).click();
+  await expect(panel.getByText('Photo removed.', { exact: true })).toBeVisible();
+  expect(removals).toBe(1);
 });
 
 test('one employer can post jobs for different companies without a company profile', async ({ page, employerUser }) => {

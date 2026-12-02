@@ -9,6 +9,7 @@ import { AppShell } from '@/components/app/AppTopNav';
 import styles from '@/components/employer/EmployerWorkspace.module.css';
 import { employerProfileApi, employerBillingApi } from '@/services/employerApi';
 import { CONCIERGE_DURATION_MINUTES, conciergeCad, conciergeDurationLabel, conciergeDurationLinkOk, conciergeDurationPrice } from '@/services/conciergeApi';
+import { uploadProfilePicture, removeProfilePicture } from '@/services/settingsApi';
 
 const fields = [['name', 'Full name', 'text'], ['phone', 'Phone', 'tel'], ['location', 'Location', 'text']];
 const splitList = (text) => text.split(',').map((item) => item.trim()).filter(Boolean);
@@ -27,6 +28,20 @@ const calendlyReturnUrl = (coachId, minutes) => {
 };
 const emptyDraft = { minutes: 30, url: '' };
 const emptyConcierge = { published: false, headline: '', bio: '', specialties: '', yearsExperience: '', hourlyRate: '', languages: '', timezone: '', durations: [] };
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+const photoProblem = (file) => {
+  if (file.size === 0) return 'Choose a non-empty image file.';
+  if (!PHOTO_TYPES.includes(file.type)) return 'Use a JPG, PNG, GIF, or WEBP image.';
+  if (file.size > PHOTO_MAX_BYTES) return 'Photo must be 5 MB or smaller.';
+  return null;
+};
+const initials = (text = '') => {
+  const parts = String(text).trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '··';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+};
 
 export default function EmployerSettings() {
   const router = useRouter();
@@ -52,12 +67,21 @@ export default function EmployerSettings() {
   const [payoutsBusy, setPayoutsBusy] = useState(false);
   const [bookings, setBookings] = useState([]);
   const [feePercent, setFeePercent] = useState(20);
+  const [picture, setPicture] = useState(null);
+  const [photoBusy, setPhotoBusy] = useState(null);
+  const [photoBroken, setPhotoBroken] = useState(false);
+  const [photoError, setPhotoError] = useState(null);
+  const [photoStatus, setPhotoStatus] = useState('');
+  // Reset only when the URL really changes: a reload of the same picture must not
+  // re-show a photo the browser already failed to load.
+  useEffect(() => { setPhotoBroken(false); }, [picture]);
 
   const loadAccount = async () => {
     setError(null);
     try {
       const { user } = await employerProfileApi.get();
       setProfile(user);
+      setPicture(user.picture || null);
       setForm(Object.fromEntries(fields.map(([key]) => [key, user[key] || ''])));
       const current = user.conciergeProfile || {};
       setConcierge({
@@ -171,6 +195,30 @@ export default function EmployerSettings() {
     } catch (err) { setConciergeError(err); }
     finally { setConciergeSaving(false); }
   };
+  const choosePhoto = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setPhotoStatus(''); setPhotoError(null);
+    const problem = photoProblem(file);
+    if (problem) { setPhotoError(new Error(problem)); return; }
+    setPhotoBusy('uploading');
+    try {
+      const result = await uploadProfilePicture(file);
+      setPicture(result.pictureUrl);
+      setPhotoStatus('Photo updated.');
+    } catch (err) { setPhotoError(err); }
+    finally { setPhotoBusy(null); }
+  };
+  const removePhoto = async () => {
+    setPhotoBusy('removing'); setPhotoStatus(''); setPhotoError(null);
+    try {
+      await removeProfilePicture();
+      setPicture(null);
+      setPhotoStatus('Photo removed.');
+    } catch (err) { setPhotoError(err); }
+    finally { setPhotoBusy(null); }
+  };
   const upgrade = async (plan) => {
     setChoosing(plan); setPlanError(null);
     try {
@@ -232,6 +280,20 @@ export default function EmployerSettings() {
           <section aria-label="Concierge profile" className={`${styles.panel} concierge`}>
             <h2>Concierge profile</h2>
             <p className="lead">This is what candidates see when they book you. Payouts go to a Canadian Stripe account, and Jobocate keeps {feePercent}% of each booking.</p>
+            {profile && (
+              <div className="photo">
+                <span className="avatar">{picture && !photoBroken ? <img src={picture} alt="Your profile photo" onError={() => setPhotoBroken(true)} /> : initials(profile.name)}</span>
+                <div className="photoActions">
+                  <label>
+                    {photoBusy === 'uploading' ? 'Uploading…' : picture ? 'Replace photo' : 'Upload photo'}
+                    <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" disabled={Boolean(photoBusy)} onChange={choosePhoto} />
+                  </label>
+                  {picture && <button type="button" className={styles.button} onClick={removePhoto} disabled={Boolean(photoBusy)}>{photoBusy === 'removing' ? 'Removing…' : 'Remove photo'}</button>}
+                </div>
+                {photoError && <div className="photoError"><InlineError error={photoError} /></div>}
+                {photoStatus && <p role="status">{photoStatus}</p>}
+              </div>
+            )}
             {error ? <ErrorState error={error} onRetry={loadAccount} tone="dark" /> : !profile ? <LoadingState tone="dark" /> : (
               <form onSubmit={saveConcierge}>
                 <label className="wide"><span>Headline</span><input type="text" maxLength={120} value={concierge.headline} onChange={editConcierge('headline')} /></label>
@@ -393,6 +455,14 @@ export default function EmployerSettings() {
         .concierge .bookings h3 { margin: 0 0 8px; font-size: 14px; font-weight: 500; }
         .concierge .bookings ul { margin: 0; padding: 0; list-style: none; }
         .concierge .bookings li { padding: 10px 0; border-top: 1px solid var(--jb-v3-line); font-size: 13px; color: var(--jb-v3-fg-2); }
+        .concierge .photo { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--jb-v3-line); }
+        .concierge .photo .avatar { display: flex; align-items: center; justify-content: center; flex: 0 0 72px; width: 72px; height: 72px; overflow: hidden; border-radius: 50%; background: var(--jb-v3-control); color: var(--jb-v3-fg); font-size: 22px; font-weight: 700; }
+        .concierge .photo .avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .concierge .photo .photoActions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .concierge .photo label { display: inline-flex; flex-direction: column; gap: 6px; padding: 0; border: 0; color: var(--jb-v3-fg-2); font-size: 13px; }
+        .concierge .photo input[type='file'] { width: auto; padding: 0; border: 0; background: transparent; font-size: 12px; }
+        .concierge .photo p { margin: 0; }
+        .concierge .photo .photoError { flex: 1 0 100%; }
         .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; align-items: stretch; }
         .plan h2 { margin-bottom: 6px !important; }
         .plan .planHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }

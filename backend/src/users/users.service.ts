@@ -1,5 +1,7 @@
 import {
   Injectable,
+  Logger,
+  Optional,
   NotFoundException,
   ConflictException,
   UnauthorizedException,
@@ -11,12 +13,41 @@ import { User, UserDocument, UserRole } from '../schemas/user.schema';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { AppLoggerService } from '../common/logger/logger.service';
 import { conciergeDurationsReady } from '../billing/concierge-fee';
+import { StorageService } from '../storage';
+
+const pictureLog = new Logger('PublicPicture');
+
+/**
+ * The picture a browser may load for this user. Uploads are signed fresh on every
+ * read because their stored link expires; external sign-in photos pass through
+ * only over https, so a stored javascript: or http: value is never rendered.
+ */
+export async function publicPicture(
+  storage: StorageService | undefined,
+  user: { picture?: string; pictureKey?: string },
+): Promise<string | undefined> {
+  if (user.pictureKey) {
+    try {
+      return await storage?.getSignedUrl(user.pictureKey);
+    } catch (error) {
+      pictureLog.warn(`Could not sign profile picture ${user.pictureKey}: ${error instanceof Error ? error.message : error}`);
+      return undefined;
+    }
+  }
+  if (!user.picture) return undefined;
+  try {
+    return new URL(user.picture).protocol === 'https:' ? user.picture : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     private readonly logger: AppLoggerService,
+    @Optional() private readonly storage?: StorageService,
   ) {
     this.logger.setContext('UsersService');
   }
@@ -141,11 +172,13 @@ export class UsersService {
   async updateProfilePicture(
     userId: string,
     pictureUrl: string,
+    pictureKey: string,
   ): Promise<UserDocument> {
+    const previous = await this.userModel.findById(userId).select('pictureKey');
     const updatedUser = await this.userModel
       .findByIdAndUpdate(
         userId,
-        { $set: { picture: pictureUrl } },
+        { $set: { picture: pictureUrl, pictureKey } },
         { new: true },
       )
       .select('-password');
@@ -154,8 +187,47 @@ export class UsersService {
       throw new NotFoundException('User not found');
     }
 
+    if (previous?.pictureKey && previous.pictureKey !== pictureKey && previous.pictureKey.startsWith(`avatars/${userId}/`)) {
+      await this.deleteStoredPicture(previous.pictureKey);
+    }
+
     this.logger.log(`✅ Profile picture updated for user: ${updatedUser.email}`);
     return updatedUser;
+  }
+
+  async removeProfilePicture(userId: string): Promise<UserDocument> {
+    const existing = await this.userModel.findById(userId).select('pictureKey');
+    if (!existing) {
+      throw new NotFoundException('User not found');
+    }
+
+    const updatedUser = await this.userModel
+      .findByIdAndUpdate(
+        userId,
+        { $unset: { picture: 1, pictureKey: 1 } },
+        { new: true },
+      )
+      .select('-password');
+    if (!updatedUser) {
+      throw new NotFoundException('User not found');
+    }
+
+    // Defense in depth: only ever delete objects this user's uploads own.
+    if (existing.pictureKey?.startsWith(`avatars/${userId}/`)) {
+      await this.deleteStoredPicture(existing.pictureKey);
+    }
+
+    return updatedUser;
+  }
+
+  // Best-effort cleanup: the user's picture has already changed, so a failed
+  // delete is logged and never fails the request.
+  private async deleteStoredPicture(key: string): Promise<void> {
+    try {
+      await this.storage?.delete(key);
+    } catch (error) {
+      this.logger.warn(`Could not delete stored profile picture ${key}: ${error instanceof Error ? error.message : error}`);
+    }
   }
 
   /*

@@ -31,6 +31,7 @@ export default function AppConcierge() {
   const [buying, setBuying] = useState(null);
   const [confirming, setConfirming] = useState(null);
   const [bookings, setBookings] = useState([]);
+  const [brokenPictures, setBrokenPictures] = useState({});
   const confirmedIds = useRef(new Set());
   const returnHandled = useRef(false);
 
@@ -193,7 +194,11 @@ export default function AppConcierge() {
             return (
               <article id={`coach-${coach.id}`} key={coach.id} style={{ display: 'grid', gap: 8, padding: 18, marginBottom: 12, background: 'var(--jb-v3-panel)', border: `1px solid ${selected ? 'var(--jb-v3-accent)' : 'var(--jb-v3-line)'}`, borderRadius: 2 }}>
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                  <span aria-hidden style={{ width: 40, height: 40, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--jb-v3-control)', color: 'var(--jb-v3-fg)', fontWeight: 700 }}>{initials(coach.name)}</span>
+                  {coach.picture && brokenPictures[coach.id] !== coach.picture ? (
+                    <img src={coach.picture} alt={coach.name} onError={() => setBrokenPictures((previous) => ({ ...previous, [coach.id]: coach.picture }))} style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover', flex: '0 0 40px' }} />
+                  ) : (
+                    <span aria-hidden style={{ width: 40, height: 40, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--jb-v3-control)', color: 'var(--jb-v3-fg)', fontWeight: 700 }}>{initials(coach.name)}</span>
+                  )}
                   <div>
                     <strong style={{ display: 'block', color: 'var(--jb-v3-fg)' }}>{coach.name}</strong>
                     <span style={{ color: 'var(--jb-v3-fg-2)', fontSize: 14 }}>{coach.headline}</span>

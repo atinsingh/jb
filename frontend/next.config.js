@@ -167,7 +167,11 @@ const nextConfig = {
    */
   async rewrites() {
     const backend = process.env.BACKEND_PROXY_URL || 'http://localhost:8000';
-    return [{ source: '/api/:path*', destination: `${backend}/api/:path*` }];
+    return [
+      { source: '/api/:path*', destination: `${backend}/api/:path*` },
+      // Uploaded profile pictures and other files the API serves from /uploads.
+      { source: '/uploads/:path*', destination: `${backend}/uploads/:path*` },
+    ];
   },
   /*
    * Security headers applied to every document response.
