@@ -6,18 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import AppTopNav from '@/components/app/AppTopNav';
 import { EmptyState, ErrorState } from '@/components/app/AppStates';
-import { getConciergeCoaches, buyConciergeHours, getMyConciergeBookings, markConciergeBookingScheduled, cancelConciergeBooking, reportConciergeMissed, conciergeBookUrl, conciergeCad, conciergeDurationLabel, conciergeDurationPrice } from '@/services/conciergeApi';
-
-const isCalendly = (url) => {
-  try { return new URL(url).hostname.replace(/^www\./, '') === 'calendly.com'; } catch { return false; }
-};
-
-const initials = (text = '') => {
-  const parts = String(text).trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return '··';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-};
+import { getConciergeCoaches, buyConciergeHours, getMyConciergeBookings, markConciergeBookingScheduled, cancelConciergeBooking, reportConciergeMissed, conciergeBookUrl, conciergeCad, conciergeDurationLabel, conciergeDurationPrice, initials, isCalendly } from '@/services/conciergeApi';
 
 export default function AppConcierge() {
   const router = useRouter();
@@ -200,7 +189,7 @@ export default function AppConcierge() {
                     <span aria-hidden style={{ width: 40, height: 40, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--jb-v3-control)', color: 'var(--jb-v3-fg)', fontWeight: 700 }}>{initials(coach.name)}</span>
                   )}
                   <div>
-                    <strong style={{ display: 'block', color: 'var(--jb-v3-fg)' }}>{coach.name}</strong>
+                    <strong style={{ display: 'block', color: 'var(--jb-v3-fg)' }}><Link href={`/app/concierge/${coach.id}`} style={{ color: 'inherit', textDecoration: 'none' }}>{coach.name}</Link></strong>
                     <span style={{ color: 'var(--jb-v3-fg-2)', fontSize: 14 }}>{coach.headline}</span>
                   </div>
                 </div>
@@ -228,6 +217,7 @@ export default function AppConcierge() {
                       <button type="button" onClick={() => buy(coach.id, minutesByCoach[coach.id] || coach.durations?.[0])} disabled={buying === coach.id || !(coach.durations || []).length} style={primaryAction}>{buying === coach.id ? 'Opening checkout…' : `Pay CA$${conciergeCad(conciergeDurationPrice(coach.hourlyRate, minutesByCoach[coach.id] || coach.durations?.[0] || 0))}`}</button>
                     </>
                   )}
+                  <Link href={`/app/concierge/${coach.id}`} style={quietAction}>View profile</Link>
                   <Link href={`/app/messages?coach=${coach.id}`} style={quietAction}>Message</Link>
                 </div>
                 {payError?.id === coach.id && <p role="alert" style={{ margin: 0, color: 'var(--jb-v3-fg)' }}>{payError.message}</p>}

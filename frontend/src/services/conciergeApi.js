@@ -37,7 +37,9 @@ const apiCall = async (endpoint, options = {}) => {
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ message: 'Request failed' }));
-    throw new Error(error.message || 'Request failed');
+    const failure = new Error(error.message || 'Request failed');
+    failure.status = response.status;
+    throw failure;
   }
 
   return response.json();
@@ -105,6 +107,19 @@ export const conciergeDurationLinkOk = (url) => {
 };
 
 export const getConciergeCoaches = () => apiCall('/api/billing/concierge/coaches');
+
+export const getConciergeCoach = (id) => apiCall(`/api/billing/concierge/coaches/${encodeURIComponent(id)}`);
+
+export const isCalendly = (url) => {
+  try { return new URL(url).hostname.replace(/^www\./, '') === 'calendly.com'; } catch { return false; }
+};
+
+export const initials = (text = '') => {
+  const parts = String(text).trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '··';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+};
 
 export const buyConciergeHours = (employerId, minutes) => apiCall('/api/billing/concierge/checkout', {
   method: 'POST',

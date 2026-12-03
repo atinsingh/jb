@@ -698,7 +698,22 @@ export class BillingService {
       'conciergeProfile.published': true,
       connectPayoutsEnabled: true,
     }).select('name conciergeProfile picture pictureKey');
-    return Promise.all(coaches.map(async (coach) => ({
+    return Promise.all(coaches.map((coach) => this.toPublicCoach(coach)));
+  }
+
+  async getPayableConcierge(id: string) {
+    if (!Types.ObjectId.isValid(id) || !/^[0-9a-fA-F]{24}$/.test(id)) throw new NotFoundException('Coach not found');
+    const coach = await this.userModel.findOne({
+      _id: id,
+      'conciergeProfile.published': true,
+      connectPayoutsEnabled: true,
+    }).select('name conciergeProfile picture pictureKey');
+    if (!coach) throw new NotFoundException('Coach not found');
+    return this.toPublicCoach(coach);
+  }
+
+  private async toPublicCoach(coach: UserDocument) {
+    return {
       id: coach._id.toString(),
       name: coach.name || 'Coach',
       headline: coach.conciergeProfile?.headline,
@@ -712,7 +727,7 @@ export class BillingService {
         .filter((row) => conciergeDurationAllowed(Number(row.minutes)) && conciergeDurationLink(row.url))
         .map((row) => row.minutes),
       picture: await publicPicture(this.storage, coach),
-    })));
+    };
   }
 
   async createConciergeCheckout(candidate: UserDocument, employerId: string, minutes: number): Promise<{ url: string }> {

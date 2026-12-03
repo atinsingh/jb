@@ -28,6 +28,14 @@ export class BillingController {
     return { coaches: await this.billingService.listPayableConcierges(), feeRate: conciergePlatformFeeRate() };
   }
 
+  @Get('concierge/coaches/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'One published concierge coach who can be paid' })
+  async conciergeCoach(@Param('id') id: string) {
+    return { coach: await this.billingService.getPayableConcierge(id), feeRate: conciergePlatformFeeRate() };
+  }
+
   @Post('concierge/checkout')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
