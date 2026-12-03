@@ -1,4 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import mongoose from 'mongoose';
+import { ResumeSchema } from '../schemas/resume.schema';
 import { ResumeComparisonService } from './resume-comparison.service';
 import { AtsParseabilityService } from '../ats/ats-parseability.service';
 import { AtsMatchService } from '../ats/ats-match.service';
@@ -667,6 +669,40 @@ describe('ResumeComparisonService', () => {
     expect(harness.startSession.mock.calls[0][1].candidateFacts).not.toContain('profile above');
     expect(prepared.instruction).toContain('Name the billing system.');
     expect(prepared.session.id).toBe('session-1');
+  });
+
+  it('starts a corrected résumé from a real Mongoose document with saved experience entries (JOB-168)', async () => {
+    // Live subdocuments link back to their parent array; walking them recursively
+    // used to overflow the stack and turn POST /correct into a 500.
+    const ResumeModel = mongoose.models.Job168Resume || mongoose.model('Job168Resume', ResumeSchema);
+    const live = new ResumeModel({
+      userId: new mongoose.Types.ObjectId(userId),
+      name: 'Backend résumé',
+      creationMethod: 'imported',
+      fullName: 'Jordan Reyes',
+      email: 'jordan@example.com',
+      summary: 'Backend engineer building payment services.',
+      skills: ['TypeScript'],
+      experience: [{ title: 'Engineer', company: 'Acme', startDate: '2022-01', achievements: ['Built APIs.'] }],
+      education: [{ degree: 'BSc', institution: 'Example University' }],
+      source: { jobDescription: 'Backend engineer' },
+    });
+    resumeModel.findOne.mockReturnValue({ exec: () => Promise.resolve(live) });
+    reviews.findOne.mockReturnValue({ sort: () => ({ exec: async () => ({
+      jobText: 'Backend engineer',
+      result: { annotations: [{ message: 'Vague', fix: 'Name the billing system.', quote: 'Built APIs.' }] },
+    }) }) });
+    aliases.resolveAutomaticForUser.mockResolvedValue({ model: 'nova', effort: 'low' });
+    harness.startSession.mockResolvedValue({ id: 'session-168' });
+
+    const prepared = await service.prepareCorrection('resume-1', userId);
+
+    expect(prepared.session.id).toBe('session-168');
+    expect(harness.startSession.mock.calls[0][1].candidateFacts).toContain('Acme');
+    // Subdocument ids are not résumé text: no stray ObjectId bytes become "source" numbers.
+    const text: string = (service as any).resumeText(live);
+    expect(text).toContain('Built APIs.');
+    expect(text.split(/\s+/).filter((token) => /^\d+$/.test(token))).toEqual([]);
   });
 
   it('uses the original file when the saved résumé has no biographical details', async () => {

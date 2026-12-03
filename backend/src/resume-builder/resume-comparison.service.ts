@@ -612,27 +612,35 @@ export class ResumeComparisonService {
 
   private resumeText(resume: Resume): string {
     const parts: string[] = [];
+    // Live Mongoose subdocuments link back to their parents, so walk plain data and guard cycles.
+    const seen = new WeakSet<object>();
     const walk = (value: any) => {
       if (value == null) return;
       if (typeof value === 'string' || typeof value === 'number') parts.push(String(value));
-      else if (Array.isArray(value)) value.forEach(walk);
-      else if (typeof value === 'object') Object.values(value).forEach(walk);
+      else if (typeof value === 'object') {
+        // Ids, dates and binary values are not résumé text; an ObjectId's bytes would add stray numbers.
+        if (seen.has(value) || value instanceof Date || ArrayBuffer.isView(value) || value._bsontype) return;
+        seen.add(value);
+        if (Array.isArray(value)) value.forEach(walk);
+        else Object.entries(value).forEach(([key, item]) => { if (key !== '_id') walk(item); });
+      }
     };
+    const doc: any = typeof (resume as any).toObject === 'function' ? (resume as any).toObject() : resume;
     walk({
-      fullName: resume.fullName,
-      email: resume.email,
-      phone: resume.phone,
-      location: resume.location,
-      linkedin: resume.linkedin,
-      summary: resume.summary,
-      skills: resume.skills,
-      experience: resume.experience,
-      education: resume.education,
-      projects: (resume as any).projects,
-      achievements: (resume as any).achievements,
-      certifications: resume.certifications,
-      languages: (resume as any).languages,
-      customSections: (resume as any).customSections,
+      fullName: doc.fullName,
+      email: doc.email,
+      phone: doc.phone,
+      location: doc.location,
+      linkedin: doc.linkedin,
+      summary: doc.summary,
+      skills: doc.skills,
+      experience: doc.experience,
+      education: doc.education,
+      projects: doc.projects,
+      achievements: doc.achievements,
+      certifications: doc.certifications,
+      languages: doc.languages,
+      customSections: doc.customSections,
     });
     return parts.join('\n');
   }
