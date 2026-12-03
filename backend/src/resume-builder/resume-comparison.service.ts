@@ -12,7 +12,6 @@ import { StorageService } from '../storage';
 import { randomUUID } from 'crypto';
 import { extname } from 'path';
 import { CandidateResumeReviewAgent, CandidateResumeReviewResult } from './candidate-resume-review.agent';
-import { LLMFeature, LLMRoutingService } from '../llm/llm-routing.service';
 import { CandidateAtsReviewSession, CandidateAtsReviewSessionDocument } from './schemas/candidate-ats-review-session.schema';
 import { ResumeHarnessService } from '../resume-harness/resume-harness.service';
 import { ModelAliasService } from '../resume-harness/model-alias.service';
@@ -95,7 +94,6 @@ export class ResumeComparisonService {
     private readonly aliases: ModelAliasService,
     @InjectModel(CandidateAtsReviewSession.name)
     private readonly reviews: Model<CandidateAtsReviewSessionDocument>,
-    private readonly llm: LLMRoutingService,
   ) {}
 
   async prepareCorrection(resumeId: string, userId: string, templateKey?: string) {
@@ -564,52 +562,6 @@ export class ResumeComparisonService {
       : item.severity === 'warning' ? 'amber' as const : 'blue' as const }));
   }
 
-  async waitBites(resumeId: string, userId: string) {
-    const resume = await this.resumeModel
-      .findOne({ _id: resumeId, userId: new Types.ObjectId(userId) })
-      .exec();
-    if (!resume) throw new NotFoundException('Resume not found');
-    let source = biteSource(resume);
-    if (!source && resume.source?.storageKey) {
-      try {
-        source = (await this.comparisonText(resume, resumeId, userId)).text
-          .split(/\r?\n/)
-          .map((line) => line.replace(/\s+/g, ' ').trim())
-          .filter((line) => line.length >= 12 && !isHeaderLine(line))
-          .slice(0, 24)
-          .join('\n');
-      } catch {
-        source = '';
-      }
-    }
-    if (!source) return { bites: [] };
-    try {
-      // Owner routing already forces DEFAULT_AUTOMATIC_MODEL_ALIAS (Haiku). Do not pass a model.
-      const provider = this.llm.getProviderForFeature(LLMFeature.REWRITE_BULLETS, userId);
-      let timer: ReturnType<typeof setTimeout>;
-      const response = await Promise.race([
-        provider.chat({
-          messages: [
-            {
-              role: 'system',
-              content: 'Rewrite the résumé lines into short game bites. Return JSON {"bites":[{"label":"","detail":""}]}. Each label is under 8 words. Each detail is one sentence. Use only words, employers, tools, and numbers that appear in the lines. Do not add achievements.',
-            },
-            { role: 'user', content: source },
-          ],
-          temperature: 0.2,
-          maxTokens: 400,
-        }),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('timeout')), 4000);
-        }),
-      ]).finally(() => clearTimeout(timer));
-      const grounded = groundedBites(response.content, source);
-      return { bites: grounded.length ? grounded : localBites(resume, source) };
-    } catch {
-      return { bites: localBites(resume, source) };
-    }
-  }
-
   private resumeText(resume: Resume): string {
     const parts: string[] = [];
     // Live Mongoose subdocuments link back to their parents, so walk plain data and guard cycles.
@@ -713,88 +665,4 @@ function isBlank(value: unknown, seen?: Set<unknown>): boolean {
   }
   if (Array.isArray(value)) return value.length === 0 || value.every((item) => isBlank(item, visiting));
   return Object.values(value).every((item) => isBlank(item, visiting));
-}
-
-function biteSource(resume: Resume): string {
-  const lines: string[] = [];
-  const push = (value?: string) => {
-    const text = String(value || '').replace(/\s+/g, ' ').trim();
-    if (text) lines.push(text);
-  };
-  push(resume.summary);
-  (resume.skills || []).forEach(push);
-  (resume.experience || []).forEach((job) => {
-    const role = [job.title, job.company].filter(Boolean).join(' at ');
-    if (!isHeaderLine(role)) push(role);
-    push(job.description);
-    (job.achievements || []).forEach(push);
-  });
-  ((resume as { achievements?: string[] }).achievements || []).forEach(push);
-  return lines.join('\n');
-}
-
-const BITE_STOP = new Set<string>(['at', 'as', 'an', 'or', 'of', 'to', 'in', 'on', 'for', 'and', 'the', 'with', 'from', 'your']);
-
-function isHeaderLine(text: string) {
-  return /location:|client:|duration:|responsibilities:/i.test(text);
-}
-
-function localBites(resume: Resume, rawText = '') {
-  const facts: Array<{ label: string; detail: string }> = [];
-  const add = (label: string, detail: string) => {
-    const name = label.replace(/\s+/g, ' ').trim();
-    const more = detail.replace(/\s+/g, ' ').trim();
-    if (!name || !more || isHeaderLine(name) || facts.some((fact) => fact.label === name)) return;
-    facts.push({ label: name, detail: more });
-  };
-  (resume.experience || []).forEach((job) => {
-    (job.achievements || []).forEach((item) => {
-      const text = String(item || '').replace(/\s+/g, ' ').trim();
-      if (text.length >= 20) add(text, text);
-    });
-    const role = [job.title, job.company].filter(Boolean).join(' at ');
-    const detail = String(job.description || '').replace(/\s+/g, ' ').trim();
-    if (role && detail) add(role, detail);
-  });
-  (resume.skills || []).forEach((skill) => {
-    const name = String(skill || '').replace(/\s+/g, ' ').trim();
-    if (name) add(name, name);
-  });
-  if (!facts.length && rawText) {
-    for (const line of rawText.split(/\r?\n/)) {
-      const text = line.replace(/^[\u0088•·▪◦‣∙*-]\s*/, '').replace(/\s+/g, ' ').trim();
-      if (text.length >= 20 && !/\S+@\S+/.test(text)) add(text, text);
-    }
-  }
-  return facts.slice(0, 8);
-}
-
-function biteWords(text: string): string[] {
-  return text.toLowerCase().replace(/[^a-z0-9+#\s-]/g, ' ').split(/\s+/)
-    .filter((word) => word.length >= 2 && !BITE_STOP.has(word));
-}
-
-function groundedBites(raw: string, source: string) {
-  const sourceWords = new Set(biteWords(source));
-  const sourceNumbers = new Set(source.match(/\d+/g) || []);
-  let parsed: { bites?: Array<{ label?: string; detail?: string }> };
-  try {
-    const start = raw.indexOf('{');
-    const end = raw.lastIndexOf('}');
-    parsed = JSON.parse(start >= 0 ? raw.slice(start, end + 1) : raw);
-  } catch {
-    return [];
-  }
-  const clean = (value?: string) => String(value || '').replace(/\s+/g, ' ').trim();
-  return (parsed?.bites || []).flatMap((bite) => {
-    const label = clean(bite?.label);
-    const detail = clean(bite?.detail);
-    if (!label || !detail || isHeaderLine(label) || isHeaderLine(detail)) return [];
-    const blob = `${label} ${detail}`;
-    const numbers = blob.match(/\d+/g) || [];
-    if (numbers.some((number) => !sourceNumbers.has(number))) return [];
-    const significant = biteWords(blob);
-    if (!significant.length || significant.some((word) => !sourceWords.has(word))) return [];
-    return [{ label, detail }];
-  }).slice(0, 8);
 }

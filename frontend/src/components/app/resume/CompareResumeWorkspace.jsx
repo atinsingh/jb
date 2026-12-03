@@ -8,14 +8,12 @@ import {
   prepareCompareCorrection,
   uploadCompareSource,
   getCompareReview,
-  getCompareBites,
   getCompareSource,
   updateResume,
 } from '@/services/resumeApi';
 import { compareCorrectionKey, getResumeTemplates } from '@/services/resumeHarnessApi';
 import { uploadResume } from '@/services/api';
 import CompareDocumentPreview, { placeComment } from './CompareDocumentPreview';
-import CompareWaitActivity from './CompareWaitActivity';
 
 const colors = {
   red: { border: '#D9485F', bg: 'color-mix(in srgb, #D9485F 8%, transparent)', label: 'Fix first' },
@@ -436,9 +434,6 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
   const [templateKey, setTemplateKey] = useState('');
   const [correcting, setCorrecting] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  const [showActivity, setShowActivity] = useState(false);
-  const [bites, setBites] = useState(null);
-  const bitesRef = useRef(null);
   const compareRequest = useRef(0);
   const mounted = useRef(true);
 
@@ -595,39 +590,13 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
   }, [resumeId, onComparisonSettled, followReview]);
 
   useEffect(() => {
-    if (!comparing || !resumeId) {
-      bitesRef.current = null;
-      setBites(null);
-      return undefined;
-    }
-    let cancelled = false;
-    getCompareBites(resumeId)
-      .then((body) => {
-        if (cancelled) return;
-        const next = Array.isArray(body?.bites) ? body.bites : [];
-        bitesRef.current = next;
-        setBites(next);
-      })
-      .catch(() => { if (!cancelled) { bitesRef.current = []; setBites([]); } });
-    return () => { cancelled = true; };
-  }, [comparing, resumeId]);
-
-  useEffect(() => {
     if (!comparing) {
       setElapsed(0);
-      setShowActivity(false);
       return undefined;
     }
     const started = Date.now();
     const tick = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
-    const reveal = setInterval(() => {
-      const waited = Date.now() - started;
-      if (waited >= 4000 || (waited >= 2000 && bitesRef.current)) setShowActivity(true);
-    }, 200);
-    return () => {
-      clearInterval(tick);
-      clearInterval(reveal);
-    };
+    return () => clearInterval(tick);
   }, [comparing]);
 
   useEffect(() => {
@@ -797,9 +766,7 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
       <div className="compare-resume-layout" aria-busy={comparing}>
         <div style={{ display: 'grid', gap: 12, minWidth: 0 }}>
           <>
-          {showActivity && comparing ? (
-            <CompareWaitActivity resume={resume} bites={bites} />
-          ) : sourceBlob ? (
+          {sourceBlob ? (
             <CompareDocumentPreview blob={sourceBlob} filename={resume.source?.originalFilename || 'resume.pdf'} annotations={comparing ? emptyAnnotations : annotations} resume={resume} />
           ) : sourceError ? (
             <div role="status" style={{ padding: 12, border: '1px solid var(--jb-v3-line)' }}>

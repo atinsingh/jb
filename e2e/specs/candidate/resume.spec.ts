@@ -233,9 +233,6 @@ async function stubHarnessApi(
   await page.route("**/api/resume-harness/options", (route: Route) =>
     route.fulfill({ json: OPTIONS }),
   );
-  await page.route("**/api/resume-builder/*/compare/bites", (route: Route) =>
-    route.fulfill({ json: { bites: [] } }),
-  );
 
   await page.route("**/api/resume-harness/budget", (route: Route) =>
     route.fulfill({
@@ -651,9 +648,6 @@ test.describe("Compare Resume manual workflow", () => {
     await page.route("**/api/resume-builder/equiv-compare/compare/source", (route: Route) =>
       route.fulfill({ body: source, contentType: "application/pdf" }),
     );
-    await page.route("**/api/resume-builder/equiv-compare/compare/bites", (route: Route) =>
-      route.fulfill({ json: { bites: [] } }),
-    );
     await page.route("**/api/resume-builder/equiv-compare/compare", (route: Route) =>
       route.fulfill({ json: {
         resumeId: imported.id, pending: true, review: { sessionId: "review-equiv" },
@@ -698,9 +692,6 @@ test.describe("Compare Resume manual workflow", () => {
     );
     await page.route("**/api/resume-builder/score-compare/compare/source", (route: Route) =>
       route.fulfill({ body: source, contentType: "application/pdf" }),
-    );
-    await page.route("**/api/resume-builder/score-compare/compare/bites", (route: Route) =>
-      route.fulfill({ json: { bites: [] } }),
     );
     await page.route("**/api/resume-builder/score-compare/compare", (route: Route) =>
       route.fulfill({ json: {
@@ -749,9 +740,6 @@ test.describe("Compare Resume manual workflow", () => {
     );
     await page.route("**/api/resume-builder/scores-compare/compare/source", (route: Route) =>
       route.fulfill({ body: source, contentType: "application/pdf" }),
-    );
-    await page.route("**/api/resume-builder/scores-compare/compare/bites", (route: Route) =>
-      route.fulfill({ json: { bites: [] } }),
     );
     await page.route("**/api/resume-builder/scores-compare/compare", (route: Route) =>
       route.fulfill({ json: {
@@ -812,9 +800,6 @@ test.describe("Compare Resume manual workflow", () => {
     await page.route("**/api/resume-builder/nomatch-compare/compare/source", (route: Route) =>
       route.fulfill({ body: source, contentType: "application/pdf" }),
     );
-    await page.route("**/api/resume-builder/nomatch-compare/compare/bites", (route: Route) =>
-      route.fulfill({ json: { bites: [] } }),
-    );
     await page.route("**/api/resume-builder/nomatch-compare/compare", (route: Route) =>
       route.fulfill({ json: {
         resumeId: imported.id, pending: true, review: { sessionId: "review-nomatch" },
@@ -852,9 +837,6 @@ test.describe("Compare Resume manual workflow", () => {
     await page.route("**/api/resume-builder/unavailable-compare/compare/source", (route: Route) =>
       route.fulfill({ body: source, contentType: "application/pdf" }),
     );
-    await page.route("**/api/resume-builder/unavailable-compare/compare/bites", (route: Route) =>
-      route.fulfill({ json: { bites: [] } }),
-    );
     await page.route("**/api/resume-builder/unavailable-compare/compare", (route: Route) =>
       route.fulfill({ json: {
         resumeId: imported.id, pending: true, review: { sessionId: "review-unavailable" },
@@ -876,7 +858,7 @@ test.describe("Compare Resume manual workflow", () => {
     await expect(page.getByTestId("compare-match-card")).toContainText("Keyword check (written review unavailable)");
   });
 
-  test("shows the scores while the written review is still running and does not repeat the wait", async ({ page }) => {
+  test("shows the scores and the pending panel while the review runs, and again on refresh", async ({ page }) => {
     await stubHarnessApi(page);
     const { PDFDocument } = require("../../../backend/node_modules/pdf-lib");
     const pdf = await PDFDocument.create();
@@ -915,45 +897,30 @@ test.describe("Compare Resume manual workflow", () => {
       await reviewGate;
       await route.fulfill({ json: { status: "completed", annotations: [] } });
     });
-    await page.route("**/api/resume-builder/wait-compare/compare/bites", (route: Route) => route.fulfill({
-      json: { bites: [
-        { label: "TypeScript billing export", detail: "Shipped the billing export in TypeScript." },
-        { label: "Engineer at Northwind", detail: "Shipped the billing export in TypeScript." },
-      ] },
-    }));
     await page.route("**/api/resume-builder/wait-compare", (route: Route) => route.fulfill({ json: imported }));
 
     await page.goto("/app/resume?mode=compare&id=wait-compare", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("compare-ats-score")).toHaveText("72%");
     await expect(page.getByTestId("comparison-pending")).toContainText("Review still running");
-    await expect(page.getByTestId("snake-fact")).toHaveText("TypeScript billing export", { timeout: 8000 });
-    const url = page.url();
-    await expect(page.getByTestId("snake-detail")).toContainText("Shipped the billing export in TypeScript.", { timeout: 8000 });
-    await expect(page.getByTestId("compare-snake")).toHaveAttribute("data-paused", "true");
-    await page.keyboard.press("ArrowUp");
-    await expect(page).toHaveURL(url);
-    await expect(page.getByTestId("snake-detail")).toHaveCount(0, { timeout: 8000 });
-    await expect(page.getByTestId("snake-fact")).toHaveText("Engineer at Northwind");
-    await expect(page.getByTestId("snake-kept")).toContainText("TypeScript billing export");
+    await expect(page.getByTestId("compare-snake")).toHaveCount(0);
 
     releaseReview();
     await expect(page.getByTestId("comparison-pending")).toHaveCount(0);
     await expect(page.getByTestId("compare-snake")).toHaveCount(0);
     reviewGate = new Promise<void>((resolve) => { releaseReview = resolve; });
     await page.getByRole("button", { name: "Refresh comparison" }).click();
-    await expect(page.getByTestId("snake-fact")).toHaveText("TypeScript billing export", { timeout: 8000 });
+    await expect(page.getByTestId("comparison-pending")).toContainText("Review still running");
     releaseReview();
     await expect(page.getByTestId("comparison-pending")).toHaveCount(0);
   });
 
-  test("swaps the wait line to résumé bites that arrive after the wait screen opens (JOB-166)", async ({ page }) => {
+  test("shows only the progress panel during a compare: no wait game and no résumé-lines request (JOB-169)", async ({ page }) => {
     await stubHarnessApi(page);
     const { PDFDocument } = require("../../../backend/node_modules/pdf-lib");
     const pdf = await PDFDocument.create();
     pdf.addPage([600, 800]).drawText("Riley Moss", { x: 50, y: 700, size: 12 });
     const source = Buffer.from(await pdf.save());
-    let releaseBites = () => undefined;
-    const bitesGate = new Promise<void>((resolve) => { releaseBites = resolve; });
+    let bitesRequests = 0;
     const imported = {
       id: "late-bites", name: "Fresh upload", creationMethod: "imported",
       fullName: "Riley Moss", summary: "", skills: [], experience: [],
@@ -977,21 +944,17 @@ test.describe("Compare Resume manual workflow", () => {
     await page.route("**/api/resume-builder/late-bites/compare/review/**", (route: Route) =>
       route.fulfill({ json: { status: "active" } }),
     );
-    await page.route("**/api/resume-builder/late-bites/compare/bites", async (route: Route) => {
-      await bitesGate;
-      await route.fulfill({ json: { bites: [
-        { label: "Cut checkout latency 40%", detail: "Cut checkout latency 40% by caching tax lookups." },
-        { label: "Led the billing rewrite", detail: "Led the billing rewrite across three services." },
-      ] } });
-    });
+    page.on("request", (request) => { if (request.url().includes("/compare/bites")) bitesRequests += 1; });
     await page.route("**/api/resume-builder/late-bites", (route: Route) => route.fulfill({ json: imported }));
 
     await page.goto("/app/resume?mode=compare&id=late-bites", { waitUntil: "domcontentloaded" });
-    // The wait screen opens before the bites arrive (it shows after 4 s regardless).
-    await expect(page.getByTestId("compare-snake")).toBeVisible({ timeout: 10000 });
-    releaseBites();
-    await expect(page.getByTestId("snake-fact")).toHaveText("Cut checkout latency 40%", { timeout: 8000 });
-    await expect(page.getByTestId("snake-fact")).not.toContainText("vague");
+    await expect(page.getByTestId("comparison-pending")).toContainText("Review still running");
+    // Wait well past the point where a wait screen would have appeared and confirm only the progress panel shows.
+    await expect(page.getByTestId("comparison-elapsed")).toHaveText(/^([5-9]|\d{2,})s$/, { timeout: 10000 });
+    await expect(page.getByTestId("comparison-pending")).toBeVisible();
+    await expect(page.getByTestId("compare-document-preview")).toBeVisible();
+    await expect(page.getByTestId("compare-snake")).toHaveCount(0);
+    expect(bitesRequests).toBe(0);
   });
 
   test("opens a library-imported PDF before job context and compares after it is added", async ({ page }) => {

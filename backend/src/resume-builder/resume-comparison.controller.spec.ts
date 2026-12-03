@@ -2,6 +2,15 @@ import { ResumeComparisonController } from './resume-comparison.controller';
 import { ResumeComparisonService } from './resume-comparison.service';
 
 describe('ResumeComparisonController', () => {
+  it('has no wait-game "bites" route or service method (JOB-169)', () => {
+    const routes = Object.getOwnPropertyNames(ResumeComparisonController.prototype)
+      .map((name) => Reflect.getMetadata('path', (ResumeComparisonController.prototype as any)[name]))
+      .filter(Boolean);
+    expect(routes).toContain(':id/compare');
+    expect(routes.some((route) => String(route).includes('bites'))).toBe(false);
+    expect((ResumeComparisonService.prototype as any).waitBites).toBeUndefined();
+  });
+
   it('passes the authenticated user to the imported-resume comparison service', async () => {
     const expected = { resumeId: 'resume-1', annotations: [] };
     const service = { compare: jest.fn().mockResolvedValue(expected) };
