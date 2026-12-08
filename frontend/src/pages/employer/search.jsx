@@ -11,6 +11,13 @@ import { employerCandidateSearchApi } from '@/services/employerApi';
 const DEFAULT_LIMIT = 20;
 const MAX_SKILLS = 8;
 
+const formatDates = (role) => {
+  const start = role.startDate;
+  const end = role.current ? 'Present' : role.endDate;
+  if (start && end) return `${start} – ${end}`;
+  return start || end || '';
+};
+
 export default function EmployerCandidateSearch() {
   const [q, setQ] = useState('');
   const [role, setRole] = useState('');
@@ -118,6 +125,22 @@ export default function EmployerCandidateSearch() {
                         ))}
                       </div>
                     ) : null}
+                    <div className="cs-experience">
+                      <span className="cs-label">Experience</span>
+                      {(candidate.experience || []).length > 0 ? (
+                        <ul aria-label="Experience" className="cs-roles">
+                          {candidate.experience.map((exp, index) => (
+                            <li key={index} className={index === 0 ? 'cs-role cs-role-current' : 'cs-role'}>
+                              {exp.title ? <strong>{exp.title}</strong> : null}
+                              {[exp.company, exp.location].filter(Boolean).join(', ') ? <span>{[exp.company, exp.location].filter(Boolean).join(', ')}</span> : null}
+                              {formatDates(exp) ? <span className={styles.muted}>{formatDates(exp)}</span> : null}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className={styles.muted}>No experience added</p>
+                      )}
+                    </div>
                   </li>
                 );
               })}
@@ -143,6 +166,10 @@ export default function EmployerCandidateSearch() {
       .cs-label { margin-right: 4px; font-size: 12px; color: var(--jb-v3-fg-3); }
       .cs-chip { display: inline-block; border: 1px solid var(--jb-v3-line-2); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--jb-v3-fg-2); }
       .cs-chip-match { border-color: var(--jb-v3-accent); color: var(--jb-v3-fg); }
+      .cs-experience { margin-top: 10px; }
+      .cs-roles { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+      .cs-roles li { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 14px; color: var(--jb-v3-fg-2); }
+      .cs-role-current strong { color: var(--jb-v3-fg); }
     `}</style>
   </>;
 }

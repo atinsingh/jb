@@ -15,6 +15,10 @@ describe('EmployerCandidateSearchService.search', () => {
     linkedin: 'https://www.linkedin.com/in/ada-lovelace',
     location: 'London',
     headline: '',
+    experience: [
+      { title: 'Developer', company: 'Globex', startDate: '2016-01', endDate: '2019-12', achievements: ['Résumé-style bullet'] },
+      { title: 'Staff Engineer', company: 'Initrode', startDate: '2020-01', current: true, description: 'Private notes' },
+    ],
   };
   const backendResume = {
     _id: new Types.ObjectId(),
@@ -27,6 +31,19 @@ describe('EmployerCandidateSearchService.search', () => {
     targetCompany: 'Acme',
     headline: 'Backend engineer',
     skills: ['TypeScript'],
+    summary: 'Résumé body summary text',
+    experience: [{ title: 'Résumé Only Role', company: 'Hooli', startDate: '2010-01', endDate: '2012-01', achievements: ['Résumé bullet'] }],
+    pdfUrl: 'https://bucket/resumes/ada.pdf',
+    pdfPath: 'resumes/ada-path.pdf',
+    publicUrl: 'https://public.example/ada',
+    source: { storageKey: 'uploads/ada-key.docx' },
+  };
+  // JOB-164: nothing from the résumé document may reach an employer.
+  const resumeLeaks = (body: string) => {
+    expect(body).not.toContain(String(backendResume._id));
+    expect(body).not.toMatch(/Résumé body summary text|Résumé Only Role|Hooli|Résumé bullet/);
+    expect(body).not.toMatch(/bucket\/resumes|ada-path|public\.example|ada-key/);
+    expect(body).not.toMatch(/resumeId|pdfUrl|pdfPath|publicUrl|storageKey|fileUrl/);
   };
   const otherResume = {
     _id: new Types.ObjectId(),
@@ -83,9 +100,17 @@ describe('EmployerCandidateSearchService.search', () => {
         targetRoles: ['Senior Backend Engineer', 'Backend engineer'],
         matchedRoles: ['Senior Backend Engineer', 'Backend engineer'],
         skills: ['TypeScript'],
+        experience: [
+          { title: 'Staff Engineer', company: 'Initrode', location: '', startDate: '2020-01', endDate: '', current: true },
+          { title: 'Developer', company: 'Globex', location: '', startDate: '2016-01', endDate: '2019-12', current: false },
+        ],
       },
     ]);
     const body = JSON.stringify(result);
+    // JOB-164: profile experience only — no résumé id, file link, body text or profile notes.
+    resumeLeaks(body);
+    expect(body).not.toContain('Résumé-style bullet');
+    expect(body).not.toContain('Private notes');
     expect(body).not.toContain('bob@elsewhere.com');
     expect(body).not.toContain('Nurse');
     expect(body).not.toContain('Bob Other');
@@ -113,6 +138,18 @@ describe('EmployerCandidateSearchService.search', () => {
     expect(result.candidates[0].name).toBe('Ada Lovelace');
   });
 
+  it('returns an empty experience list for a candidate whose profile has none (JOB-164)', async () => {
+    const bare = { ...ada, experience: undefined };
+    const users = { find: jest.fn(() => chain([bare])) };
+    const resumes = { find: jest.fn(() => chain([backendResume])) };
+    const result = await new EmployerCandidateSearchService(
+      users as any, resumes as any, { find: jest.fn(() => chain([])) } as any, { find: jest.fn(() => chain([])) } as any,
+    ).search({ q: 'Ada' });
+
+    expect(result.candidates[0].experience).toEqual([]);
+    resumeLeaks(JSON.stringify(result));
+  });
+
   it('requires both the name and the role when both are set', async () => {
     const result = await service().search({ q: 'Ada', role: 'Nurse' });
     expect(result.candidates).toEqual([]);
@@ -122,6 +159,8 @@ describe('EmployerCandidateSearchService.search', () => {
     const matched = await service().recommend({ title: 'Senior Backend Engineer', skills: ['TypeScript'] });
     expect(matched.candidates.map((row) => row.candidateId)).toEqual([ADA]);
     expect(matched.candidates[0].matchedRoles).toEqual(['Senior Backend Engineer', 'Backend engineer']);
+    expect(matched.candidates[0].experience.map((role) => role.title)).toEqual(['Staff Engineer', 'Developer']);
+    resumeLeaks(JSON.stringify(matched));
     expect(JSON.stringify(matched)).not.toContain('Nurse');
 
     const otherPerson = await service().recommend({ title: 'Nurse Recruiter', skills: ['Nursing'] });

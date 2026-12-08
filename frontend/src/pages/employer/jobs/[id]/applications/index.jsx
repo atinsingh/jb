@@ -40,6 +40,13 @@ const initialsOf = (name) =>
     .join('')
     .toUpperCase() || '?';
 
+const formatDates = (role) => {
+  const start = role.startDate;
+  const end = role.current ? 'Present' : role.endDate;
+  if (start && end) return `${start} – ${end}`;
+  return start || end || '';
+};
+
 export default function JobApplications() {
   const router = useRouter();
   const { id: jobId } = router.query;
@@ -305,6 +312,14 @@ export default function JobApplications() {
                     <li key={candidate.candidateId}>
                       <strong>{candidate.name}</strong>
                       <span>{(candidate.matchedRoles?.length ? candidate.matchedRoles : candidate.targetRoles || []).join(', ')}</span>
+                      <span className="recommend-experience">
+                        {candidate.experience?.[0]
+                          ? `${[candidate.experience[0].title, candidate.experience[0].company].filter(Boolean).join(' at ')}${formatDates(candidate.experience[0]) ? ` · ${formatDates(candidate.experience[0])}` : ''}`
+                          : 'No experience added'}
+                      </span>
+                      {candidate.experience?.length > 1 ? (
+                        <span className="recommend-earlier">{`+${candidate.experience.length - 1} earlier ${candidate.experience.length - 1 === 1 ? 'role' : 'roles'}`}</span>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -576,8 +591,10 @@ export default function JobApplications() {
         .heading p { margin: 0; color: var(--jb-v3-fg-2); font-size: 14px; max-width: 62ch; }
         .heading > strong { font-weight: 400; }
         .preview-card { border-radius: 12px; border: 1px solid var(--jb-v3-line); background: var(--jb-v3-panel); padding: 22px; margin-bottom: 18px; }
-        .recommend-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
-        .recommend-list li { display: flex; justify-content: space-between; gap: 12px; }
+        .recommend-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 12px; }
+        .recommend-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+        .recommend-list .recommend-experience { flex-basis: 100%; font-size: 13px; opacity: 0.8; }
+        .recommend-list .recommend-earlier { font-size: 13px; opacity: 0.8; }
         .preview-head { display: flex; align-items: start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
         .preview-card h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
         .preview-card p { margin: 0; color: var(--jb-v3-fg-2); font-size: 13.5px; max-width: 62ch; }

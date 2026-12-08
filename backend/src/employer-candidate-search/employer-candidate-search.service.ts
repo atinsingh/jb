@@ -15,6 +15,7 @@ import { jobRoleQuery, roleFits, skillFits } from './job-fit';
 import { generatedResumeFromSession } from './generated-resume';
 import { resumeMatchesAccount } from './resume-identity';
 import { isSearchableResume, rolesForResume, shortTitle, RoleSession } from './target-roles';
+import { profileExperience, ProfileRole } from './profile-experience';
 
 const CAP = 200;
 const SKILL_CAP = 20;
@@ -28,6 +29,7 @@ export type CandidateSearchRow = {
   targetRoles: string[];
   matchedRoles: string[];
   skills: string[];
+  experience: ProfileRole[];
 };
 
 type SearchInput = {
@@ -48,6 +50,7 @@ type Account = {
   linkedin?: string;
   headline?: string;
   location?: string;
+  experience?: Array<Record<string, unknown>>;
 };
 
 @Injectable()
@@ -293,7 +296,7 @@ export class EmployerCandidateSearchService {
       ? await this.users
           .find({ role: 'ROLE_CANDIDATE', $or: ownerScope })
           .limit(CAP)
-          .select('name email phone linkedin headline location')
+          .select('name email phone linkedin headline location experience')
           .lean()
       : [];
 
@@ -334,6 +337,7 @@ export class EmployerCandidateSearchService {
         targetRoles,
         matchedRoles,
         skills,
+        experience: profileExperience(user.experience),
       });
     }
 
