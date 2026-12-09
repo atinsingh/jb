@@ -30,6 +30,7 @@ import {
   TemplateView,
   VibeState,
 } from './resume-template.service';
+import { ResumeTemplate } from './schemas/resume-template.schema';
 import { HarnessRegistry } from './harness/harness.registry';
 import { SandboxService, SANDBOX_WORKDIR } from './sandbox/sandbox.service';
 import {
@@ -74,6 +75,11 @@ export interface StartSessionInput {
   templateKey?: string;
   /** Initial knob choices over that template. */
   vibe?: VibeState;
+  /**
+   * Server-built "Keep my layout" template, rebuilt from the candidate's own
+   * upload. Not accepted from the public start DTO.
+   */
+  layoutTemplate?: ResumeTemplate;
   /**
    * Server-built facts appended to the candidate file. Not accepted from the
    * public start DTO, so a browser cannot supply biographical text.
@@ -135,6 +141,8 @@ export interface SessionView {
   carriedFrom?: string;
   /** Template in force, by key. Freely changeable, unlike `harness`. */
   templateKey?: string;
+  /** The "Keep my layout" template, when the session writes into it. */
+  layoutTemplate?: { key: string; name: string; description: string };
   /** Knob choices in force. */
   vibe: VibeState;
   /** Whether one step back to the previous look is available. */
@@ -308,12 +316,16 @@ export class ResumeHarnessService {
 
     // The template and look this session runs under. A carried-forward session
     // brings its own, so changing harness never silently resets the look.
+    const layoutTemplate =
+      input.layoutTemplate ??
+      (carried?.layoutTemplate as ResumeTemplate | undefined);
     const look = await this.templates.resolve(
       input.templateKey,
       input.vibe,
       carried
         ? { templateKey: carried.templateKey, vibe: carried.vibe }
         : undefined,
+      layoutTemplate,
     );
 
     // The candidate's own facts, retrieved once per session and written into
@@ -355,6 +367,7 @@ export class ResumeHarnessService {
         : context.summary?.name,
       candidateMarkdown,
       templateKey: look.template?.key,
+      layoutTemplate,
       vibe: look.vibe,
       latex: carried?.latex || '',
       revision: 0,
@@ -746,7 +759,12 @@ export class ResumeHarnessService {
       vibe: { ...(session.vibe || {}) },
     };
 
-    const look = await this.templates.resolve(templateKey, vibe, before);
+    const look = await this.templates.resolve(
+      templateKey,
+      vibe,
+      before,
+      session.layoutTemplate as ResumeTemplate | undefined,
+    );
     if (!look.template) {
       throw new ConflictException(
         'This session has no template to change. Seed the catalogue with ' +
@@ -892,10 +910,12 @@ export class ResumeHarnessService {
       this.assertRunnable(session);
       await this.claimActiveSandbox(session);
       const look = snapshot.templateKey
-        ? await this.templates.resolve(snapshot.templateKey, undefined, {
-            templateKey: snapshot.templateKey,
-            vibe: snapshot.vibe || {},
-          })
+        ? await this.templates.resolve(
+            snapshot.templateKey,
+            undefined,
+            { templateKey: snapshot.templateKey, vibe: snapshot.vibe || {} },
+            session.layoutTemplate as ResumeTemplate | undefined,
+          )
         : undefined;
       files.push(
         ...this.contextFiles.filesFor(session.harness, {
@@ -1543,6 +1563,8 @@ export class ResumeHarnessService {
         const look = await this.templates.resolve(
           session.templateKey,
           undefined,
+          undefined,
+          session.layoutTemplate as ResumeTemplate | undefined,
         );
         placeholders = look.template?.placeholders || [];
       } catch {
@@ -2119,6 +2141,13 @@ export class ResumeHarnessService {
         ? String(session.carriedFrom)
         : undefined,
       templateKey: session.templateKey,
+      layoutTemplate: session.layoutTemplate
+        ? {
+            key: session.layoutTemplate.key,
+            name: session.layoutTemplate.name,
+            description: session.layoutTemplate.description,
+          }
+        : undefined,
       vibe: { ...(session.vibe || {}) },
       canRevert: this.revertRevision(session) !== undefined,
       createdAt: session.createdAt,

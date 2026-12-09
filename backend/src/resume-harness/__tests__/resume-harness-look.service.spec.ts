@@ -197,8 +197,11 @@ describe('ResumeHarnessService — template and vibe', () => {
   /** Stands in for the collection-backed service: same contract, no Mongo. */
   const templates: any = {
     list: jest.fn(async () => Object.values(TEMPLATES)),
-    resolve: jest.fn(async (key: string | undefined, vibe: any, base: any) => {
-      const template = TEMPLATES[key || base?.templateKey || 'classic-serif'];
+    resolve: jest.fn(async (key: string | undefined, vibe: any, base: any, custom: any) => {
+      const template =
+        custom && key === custom.key
+          ? custom
+          : TEMPLATES[key || base?.templateKey || 'classic-serif'];
       if (!template) throw new NotFoundException('no such template');
       return {
         template,
@@ -455,6 +458,33 @@ describe('ResumeHarnessService — template and vibe', () => {
     );
   });
 
+  it('switches back to the candidate’s own layout on a session that stored it', async () => {
+    const layoutTemplate = {
+      ...CLASSIC,
+      key: 'original-layout',
+      name: 'Keep my layout',
+      skeleton: '% original layout skeleton',
+    };
+    const session = await service.startSession('u1', {
+      model: ROUTED_ALIASES.codex.model,
+      effort: ROUTED_ALIASES.codex.effort,
+      templateKey: 'original-layout',
+      layoutTemplate,
+    });
+    await service.selectTemplate('u1', session.id, { templateKey: 'modern-sans' });
+    sandbox.writeFiles.mockClear();
+
+    const back = await service.selectTemplate('u1', session.id, {
+      templateKey: 'original-layout',
+    });
+
+    expect(back.templateKey).toBe('original-layout');
+    const files = sandbox.writeFiles.mock.calls[0][1];
+    expect(files.find((f: any) => f.path === 'TEMPLATE.tex').contents).toContain(
+      '% original layout skeleton',
+    );
+  });
+
   it('changes the condition without a turn when there is no résumé yet', async () => {
     // The candidate started a session and changed their mind about the
     // template before pressing Generate. Writing the new condition is the whole
@@ -481,6 +511,32 @@ describe('ResumeHarnessService — template and vibe', () => {
     expect(result.templateKey).toBe('modern-sans');
     expect(result.revision).toBe(0);
     expect(result.canRevert).toBe(false);
+  });
+
+  it('rewrites the candidate’s own layout skeleton when restoring a revision that used it', async () => {
+    const layoutTemplate = {
+      ...CLASSIC,
+      key: 'original-layout',
+      name: 'Keep my layout',
+      skeleton: '% original layout skeleton',
+    };
+    const session = await service.startSession('u1', {
+      model: ROUTED_ALIASES.codex.model,
+      effort: ROUTED_ALIASES.codex.effort,
+      templateKey: 'original-layout',
+      layoutTemplate,
+    });
+    sandbox.readFile.mockResolvedValueOnce(resumeDoc('v1'));
+    await service.runTurn('u1', session.id, { instruction: 'build it' });
+    await service.selectTemplate('u1', session.id, { templateKey: 'modern-sans' });
+    sandbox.writeFiles.mockClear();
+
+    await service.restoreRevision('u1', session.id, 1);
+
+    const files = sandbox.writeFiles.mock.calls[0][1];
+    expect(files.find((f: any) => f.path === 'TEMPLATE.tex').contents).toContain(
+      '% original layout skeleton',
+    );
   });
 
   it('does not spend a turn when the selected look is already active', async () => {

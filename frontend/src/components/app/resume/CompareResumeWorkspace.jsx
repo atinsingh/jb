@@ -9,6 +9,7 @@ import {
   uploadCompareSource,
   getCompareReview,
   getCompareSource,
+  getOriginalLayout,
   updateResume,
 } from '@/services/resumeApi';
 import { compareCorrectionKey, getResumeTemplates } from '@/services/resumeHarnessApi';
@@ -432,6 +433,7 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
   const [sourceBusy, setSourceBusy] = useState(false);
   const [templates, setTemplates] = useState([]);
   const [templateKey, setTemplateKey] = useState('');
+  const [originalLayout, setOriginalLayout] = useState(null);
   const [correcting, setCorrecting] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const compareRequest = useRef(0);
@@ -503,7 +505,6 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
         if (cancelled) return;
         const rows = Array.isArray(list) ? list : [];
         setTemplates(rows);
-        setTemplateKey((current) => current || rows[0]?.key || '');
       })
       .catch(() => {
         if (!cancelled) setTemplates([]);
@@ -511,12 +512,36 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
     return () => { cancelled = true; };
   }, [assessment, templates.length]);
 
+  // A different résumé or a newly uploaded original needs a fresh layout check.
+  useEffect(() => { setOriginalLayout(null); setTemplateKey(''); }, [resumeId, sourceBlob]);
+
+  useEffect(() => {
+    if (!assessment || originalLayout) return undefined;
+    let cancelled = false;
+    getOriginalLayout(resumeId)
+      .then((layout) => {
+        if (!cancelled) setOriginalLayout(layout || { available: false });
+      })
+      .catch(() => {
+        if (!cancelled) setOriginalLayout({ available: false });
+      });
+    return () => { cancelled = true; };
+  }, [assessment, originalLayout, resumeId]);
+
+  const layoutAvailable = originalLayout?.available === true;
+  const layoutChecking = !!assessment && originalLayout === null;
+  const chosenKey = templateKey === 'original-layout' && !layoutAvailable ? '' : templateKey;
+  const selectedKey = chosenKey || (layoutAvailable ? 'original-layout' : templates[0]?.key || '');
+  const layoutHint = layoutAvailable
+    ? (selectedKey === 'original-layout' ? "Applies the review's fixes to your own résumé's layout." : '')
+    : originalLayout?.reason || '';
+
   const correct = async () => {
     if (!resumeId || correcting) return;
     setCorrecting(true);
     setMessage('');
     try {
-      const prepared = await prepareCompareCorrection(resumeId, templateKey ? { templateKey } : {});
+      const prepared = await prepareCompareCorrection(resumeId, selectedKey ? { templateKey: selectedKey } : {});
       window.sessionStorage.setItem(compareCorrectionKey(prepared.session.id), prepared.instruction);
       onCorrected?.(prepared.session.id);
     } catch (cause) {
@@ -931,15 +956,17 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
           </button>
           {assessment && (
             <div style={{ marginTop: 14 }}>
-              {!!templates.length && (
+              {(!!templates.length || layoutAvailable) && (
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700 }}>
                   Template
-                  <select aria-label="Corrected résumé template" value={templateKey} onChange={(event) => setTemplateKey(event.target.value)} disabled={correcting} style={{ ...input, marginTop: 6 }}>
+                  <select aria-label="Corrected résumé template" value={selectedKey} onChange={(event) => setTemplateKey(event.target.value)} disabled={correcting} style={{ ...input, marginTop: 6 }}>
+                    {layoutAvailable && <option value="original-layout">Keep my layout</option>}
                     {templates.map((template) => <option key={template.key} value={template.key}>{template.name}</option>)}
                   </select>
                 </label>
               )}
-              <button type="button" data-testid="compare-correct" onClick={correct} disabled={correcting || comparing} style={{ ...button, width: '100%', marginTop: 10, opacity: correcting || comparing ? 0.55 : 1 }}>
+              {layoutHint && <div style={{ fontSize: 12, color: 'var(--jb-v3-fg-2)', marginTop: 6 }}>{layoutHint}</div>}
+              <button type="button" data-testid="compare-correct" onClick={correct} disabled={correcting || comparing || layoutChecking} style={{ ...button, width: '100%', marginTop: 10, opacity: correcting || comparing || layoutChecking ? 0.55 : 1 }}>
                 {correcting ? 'Starting corrected résumé…' : 'Generate corrected résumé'}
               </button>
             </div>

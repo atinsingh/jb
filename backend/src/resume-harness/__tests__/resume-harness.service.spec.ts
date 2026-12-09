@@ -1724,6 +1724,128 @@ describe('ResumeHarnessService', () => {
     expect(seeded.contents).toBe(resumeDoc('carried'));
   });
 
+  it('writes into the candidate’s own layout when a server-built layout template is supplied', async () => {
+    const layoutTemplate = {
+      key: 'original-layout',
+      name: 'Keep my layout',
+      description: 'Your own layout, rebuilt.',
+      skeleton: '% original layout skeleton',
+      constraints: [],
+      knobs: [],
+    };
+    templates.resolve.mockImplementationOnce(async (_key, _vibe, _base, custom) => ({
+      template: custom,
+      vibe: {},
+    }));
+
+    const session = await start('codex', {
+      templateKey: 'original-layout',
+      layoutTemplate,
+    });
+
+    expect(templates.resolve).toHaveBeenCalledWith(
+      'original-layout',
+      undefined,
+      undefined,
+      layoutTemplate,
+    );
+    expect(session.templateKey).toBe('original-layout');
+    expect(session.layoutTemplate).toEqual({
+      key: 'original-layout',
+      name: 'Keep my layout',
+      description: 'Your own layout, rebuilt.',
+    });
+    expect(store[0].layoutTemplate).toEqual(layoutTemplate);
+    const files = sandbox.provision.mock.calls[0][0].files;
+    expect(files.find((f: any) => f.path === 'TEMPLATE.tex').contents).toContain(
+      '% original layout skeleton',
+    );
+  });
+
+  /** Resolves only what the real service can: the server-built layout by key, or a 404. */
+  const layoutOnlyResolve = async (
+    key: string | undefined,
+    _vibe: unknown,
+    base: { templateKey?: string } | undefined,
+    custom: any,
+  ) => {
+    const effective = key || base?.templateKey;
+    if (custom && effective === custom.key) return { template: custom, vibe: {} };
+    throw new NotFoundException('no such template');
+  };
+
+  it('keeps the candidate’s own layout when a session is continued from one that used it', async () => {
+    const layoutTemplate = {
+      key: 'original-layout',
+      name: 'Keep my layout',
+      description: 'Your own layout, rebuilt.',
+      skeleton: '% original layout skeleton',
+      constraints: [],
+      knobs: [],
+    };
+    const defaultResolve = templates.resolve.getMockImplementation();
+    templates.resolve.mockImplementation(layoutOnlyResolve);
+    try {
+      const original = await start('codex', {
+        templateKey: 'original-layout',
+        layoutTemplate,
+      });
+
+      const next = await start('claude-code', {
+        carryFromSessionId: original.id,
+      });
+
+      expect(next.templateKey).toBe('original-layout');
+      expect(store.find((item) => String(item._id) === next.id).layoutTemplate).toEqual(
+        layoutTemplate,
+      );
+      const files = sandbox.provision.mock.calls[1][0].files;
+      expect(files.find((f: any) => f.path === 'TEMPLATE.tex').contents).toContain(
+        '% original layout skeleton',
+      );
+    } finally {
+      templates.resolve.mockImplementation(defaultResolve);
+    }
+  });
+
+  it('flags a turn that leaves the candidate’s own layout filler in place', async () => {
+    const filler = 'Two or three lines, written from CANDIDATE.md.';
+    const layoutTemplate = {
+      key: 'original-layout',
+      name: 'Keep my layout',
+      description: 'Your own layout, rebuilt.',
+      skeleton: '% original layout skeleton',
+      constraints: [],
+      knobs: [],
+      placeholders: [filler],
+    };
+    const unfinished = resumeDoc('unfinished').replace(
+      '\\end{document}',
+      `${filler}\n\\end{document}`,
+    );
+    const defaultResolve = templates.resolve.getMockImplementation();
+    templates.resolve.mockImplementation(layoutOnlyResolve);
+    try {
+      const session = await start('codex', {
+        templateKey: 'original-layout',
+        layoutTemplate,
+      });
+      // Every read returns the unfinished draft, so the repair cannot fix it.
+      sandbox.readFile
+        .mockResolvedValueOnce(unfinished)
+        .mockResolvedValueOnce(unfinished)
+        .mockResolvedValueOnce(unfinished);
+
+      const result = await service.runTurn('u1', session.id, {
+        instruction: 'build it',
+      });
+
+      expect(result.contentWarnings.join(' ')).toContain(filler);
+    } finally {
+      templates.resolve.mockImplementation(defaultResolve);
+    }
+  });
+
   it('tears the sandbox down when the session ends and refuses further turns', async () => {
     const session = await start();
     await service.endSession('u1', session.id);

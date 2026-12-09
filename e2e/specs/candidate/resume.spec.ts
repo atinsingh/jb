@@ -521,7 +521,51 @@ test.describe("résumé AI budget", () => {
   });
 });
 
+async function openLayoutCompare(page: Page, layout: unknown) {
+  await stubHarnessApi(page);
+  const { PDFDocument } = require("../../../backend/node_modules/pdf-lib");
+  const pdf = await PDFDocument.create();
+  pdf.addPage([600, 800]).drawText("Jordan Reyes", { x: 50, y: 700, size: 12 });
+  const source = Buffer.from(await pdf.save());
+  const imported = {
+    id: "layout-compare", name: "Imported profile", creationMethod: "imported",
+    fullName: "Jordan Reyes", summary: "Built APIs.", skills: ["TypeScript"],
+    experience: [{ title: "Engineer", company: "Acme", achievements: ["Built APIs."] }],
+    certifications: [], achievements: [],
+    source: { originalFilename: "resume.pdf", fileExtension: ".pdf", jobDescription: "TypeScript engineer" },
+  };
+  await page.route("**/api/resume-builder/layout-compare/original-layout", (route: Route) =>
+    route.fulfill({ json: layout }),
+  );
+  await page.route("**/api/resume-builder/layout-compare/compare/source", (route: Route) =>
+    route.fulfill({ body: source, contentType: "application/pdf" }),
+  );
+  await page.route("**/api/resume-builder/layout-compare/compare", (route: Route) =>
+    route.fulfill({ json: {
+      resumeId: imported.id,
+      ats: { score: 72, findings: [], missingSections: [] },
+      match: { coverage: 61 },
+      aiContent: { composite: 47, signals: {} },
+      annotations: [],
+    } }),
+  );
+  await page.route("**/api/resume-builder/layout-compare", (route: Route) => route.fulfill({ json: imported }));
+  await page.route("**/api/resume-builder/layout-compare/correct", (route: Route) =>
+    route.fulfill({ json: { session: { id: "sess-layout-1" }, instruction: "Apply the review fixes." } }),
+  );
+
+  await page.goto("/app/resume?mode=compare&id=layout-compare", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("compare-ats-score")).toHaveText("72%");
+}
+
 test.describe("Compare Resume manual workflow", () => {
+  // Compare asks whether Keep my layout (JOB-170) is available; tests that need it stub their own answer.
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/resume-builder/*/original-layout", (route: Route) =>
+      route.fulfill({ json: { available: false, reason: "Not part of this test." } }),
+    );
+  });
+
   test("starts a corrected résumé in a generate template from the comparison fixes", async ({ page }) => {
     await stubHarnessApi(page);
     const { PDFDocument } = require("../../../backend/node_modules/pdf-lib");
@@ -557,6 +601,9 @@ test.describe("Compare Resume manual workflow", () => {
         instruction: "Apply the review fixes. Name the billing system.",
       } }),
     );
+    await page.route("**/api/resume-builder/correct-compare/original-layout", (route: Route) =>
+      route.fulfill({ json: { available: false } }),
+    );
 
     await page.goto("/app/resume?mode=compare&id=correct-compare", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("compare-ats-score")).toHaveText("72%");
@@ -566,6 +613,144 @@ test.describe("Compare Resume manual workflow", () => {
     await page.getByTestId("compare-correct").click();
     await expect(page).toHaveURL(/session=sess-e2e-1/);
     expect((await turn).postDataJSON().instruction).toContain("Name the billing system.");
+  });
+
+  test("offers Keep my layout first and sends it when the uploaded layout is available", async ({ page }) => {
+    await openLayoutCompare(page, { available: true, sections: ["experience", "skills"] });
+    const select = page.getByLabel("Corrected résumé template");
+    await expect(select).toHaveValue("original-layout");
+    await expect(select.locator("option:checked")).toHaveText("Keep my layout");
+    await expect(page.getByText("Applies the review's fixes to your own résumé's layout.")).toBeVisible();
+
+    // The layout hint describes Keep my layout only, so it goes when a catalogue template is picked.
+    await select.selectOption("classic-serif");
+    await expect(page.getByText("Applies the review's fixes to your own résumé's layout.")).toHaveCount(0);
+    await select.selectOption("original-layout");
+    await expect(page.getByText("Applies the review's fixes to your own résumé's layout.")).toBeVisible();
+
+    const correct = page.waitForRequest((request) =>
+      request.method() === "POST" && request.url().endsWith("/correct"));
+    await page.getByTestId("compare-correct").click();
+    expect((await correct).postDataJSON()).toEqual({ templateKey: "original-layout" });
+  });
+
+  test("names Keep my layout on a harness session that was started from it", async ({ page }) => {
+    await stubHarnessApi(page);
+    await page.route("**/api/resume-harness/sessions/*", (route: Route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      return route.fulfill({ json: {
+        ...SESSION,
+        status: "active",
+        templateKey: "original-layout",
+        layoutTemplate: { key: "original-layout", name: "Keep my layout", description: "Your own layout." },
+        vibe: {},
+        revision: 1,
+        revisionCount: 1,
+      } });
+    });
+
+    await page.goto(`/app/resume?session=${SESSION.id}`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("session-template")).toHaveText("Keep my layout");
+  });
+
+  test("continues an ended Keep my layout session with Keep my layout", async ({ page }) => {
+    const keptLayout = {
+      ...SESSION,
+      status: "active",
+      templateKey: "original-layout",
+      layoutTemplate: { key: "original-layout", name: "Keep my layout", description: "Your own layout." },
+      vibe: {},
+      revision: 1,
+      revisionCount: 1,
+    };
+    await stubHarnessApi(page);
+    await page.route("**/api/resume-harness/sessions/*", (route: Route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      return route.fulfill({ json: keptLayout });
+    });
+    // The catalogue arrives after the session, as it can on a slow load.
+    await page.route("**/api/resume-harness/templates", async (route: Route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return route.fallback();
+    });
+    await page.route("**/api/resume-harness/sessions/*/end", (route: Route) =>
+      route.fulfill({ json: { ...keptLayout, status: "ended" } }),
+    );
+    await page.route("**/api/resume-harness/sessions", (route: Route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      return route.fulfill({
+        status: 201,
+        json: { ...keptLayout, id: "sess-e2e-2" },
+      });
+    });
+
+    await page.goto(`/app/resume?session=${SESSION.id}`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("session-template")).toHaveText("Keep my layout");
+    await page.getByTestId("end-session").click();
+    const continuing = page.waitForRequest(
+      (request) =>
+        request.method() === "POST" &&
+        request.url().endsWith("/resume-harness/sessions"),
+    );
+    await page.getByRole("button", { name: "Continue from here" }).click();
+    const body = (await continuing).postDataJSON();
+    expect(body).toMatchObject({
+      templateKey: "original-layout",
+      carryFromSessionId: SESSION.id,
+    });
+    // Keep my layout has no look options; a catalogue default sent here would be a 400.
+    expect(body.vibe).toBeUndefined();
+  });
+
+  test("continues an already-ended Keep my layout session without catalogue look options", async ({ page }) => {
+    const ended = {
+      ...SESSION,
+      status: "ended",
+      templateKey: "original-layout",
+      layoutTemplate: { key: "original-layout", name: "Keep my layout", description: "Your own layout." },
+      vibe: {},
+      revision: 1,
+      revisionCount: 1,
+    };
+    await stubHarnessApi(page);
+    await page.route("**/api/resume-harness/sessions/*", (route: Route) =>
+      route.request().method() === "GET" ? route.fulfill({ json: ended }) : route.fallback(),
+    );
+    // The catalogue arrives after the session, as it can on a slow load.
+    await page.route("**/api/resume-harness/templates", async (route: Route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return route.fallback();
+    });
+    await page.route("**/api/resume-harness/sessions", (route: Route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 201, json: { ...ended, status: "active", id: "sess-e2e-2" } })
+        : route.fallback(),
+    );
+
+    await page.goto(`/app/resume?session=${SESSION.id}`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("session-template")).toHaveText("Keep my layout");
+    await page.waitForResponse("**/api/resume-harness/templates");
+    const continuing = page.waitForRequest(
+      (request) => request.method() === "POST" && request.url().endsWith("/resume-harness/sessions"),
+    );
+    await page.getByRole("button", { name: "Continue from here" }).click();
+    const body = (await continuing).postDataJSON();
+    expect(body).toMatchObject({ templateKey: "original-layout", carryFromSessionId: SESSION.id });
+    expect(body.vibe).toBeUndefined();
+  });
+
+  test("hides Keep my layout and explains why when the uploaded layout cannot be reproduced", async ({ page }) => {
+    const reason = "Your résumé is laid out in columns, which Keep my layout can't reproduce yet. Pick one of the templates instead.";
+    await openLayoutCompare(page, { available: false, reason });
+    const select = page.getByLabel("Corrected résumé template");
+    await expect(select).toHaveValue("classic-serif");
+    await expect(select.locator("option", { hasText: "Keep my layout" })).toHaveCount(0);
+    await expect(page.getByText(reason)).toBeVisible();
+
+    const correct = page.waitForRequest((request) =>
+      request.method() === "POST" && request.url().endsWith("/correct"));
+    await page.getByTestId("compare-correct").click();
+    expect((await correct).postDataJSON()).toEqual({ templateKey: "classic-serif" });
   });
 
   test("keeps comparison results and extracted fields in a loading state until the comparison response arrives", async ({ page }) => {

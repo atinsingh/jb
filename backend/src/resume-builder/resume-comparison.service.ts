@@ -17,6 +17,10 @@ import { ResumeHarnessService } from '../resume-harness/resume-harness.service';
 import { ModelAliasService } from '../resume-harness/model-alias.service';
 import { correctionInstruction, importedResumeFacts } from './compare-correction';
 import { absentAfterExtraction, ExtractedResume, groundResumeExtraction } from './resume-extraction';
+import { layoutTemplate, ORIGINAL_LAYOUT_KEY, OriginalLayout, readOriginalLayout, reproducibility } from './original-layout';
+import { ResumeTemplate } from '../resume-harness/schemas/resume-template.schema';
+
+const NO_ORIGINAL_LAYOUT = 'Keep my layout needs your original résumé file. Upload it as a PDF or DOCX to use it.';
 
 export type ResumeComparisonAnnotation = {
   id: string;
@@ -113,12 +117,19 @@ export class ResumeComparisonService {
     if (!review?.result || (jobDescription && normalizeJob(review.jobText) !== jobDescription)) {
       throw new BadRequestException('Compare this résumé against the current job before generating a corrected version.');
     }
+    let keptTemplate: ResumeTemplate | undefined;
+    if (templateKey?.trim() === ORIGINAL_LAYOUT_KEY) {
+      const kept = await this.keepableLayout(resume, resumeId, userId);
+      if (!('layout' in kept)) throw new BadRequestException(kept.reason);
+      keptTemplate = kept.template;
+    }
     const alias = await this.aliases.resolveAutomaticForUser(userId);
     const jobUrl = resume.source?.jobUrl?.trim();
     const session = await this.harness.startSession(userId, {
       model: alias.model,
       effort: alias.effort,
       ...(templateKey?.trim() ? { templateKey: templateKey.trim() } : {}),
+      ...(keptTemplate ? { layoutTemplate: keptTemplate } : {}),
       ...(resume.name?.trim() ? { targetRole: resume.name.trim() } : {}),
       ...(jobDescription ? { jobDescription } : {}),
       ...(!jobDescription && jobUrl ? { jobUrl } : {}),
@@ -128,6 +139,36 @@ export class ResumeComparisonService {
       session,
       instruction: correctionInstruction(review.result.annotations || []),
     };
+  }
+
+  /** Whether "Keep my layout" can start from this résumé's uploaded original. */
+  async originalLayout(resumeId: string, userId: string): Promise<{ available: boolean; reason?: string; sections?: string[] }> {
+    const resume = await this.resumeModel
+      .findOne({ _id: resumeId, userId: new Types.ObjectId(userId) })
+      .exec();
+    if (!resume) throw new NotFoundException('Resume not found');
+    const kept = await this.keepableLayout(resume, resumeId, userId);
+    return 'layout' in kept
+      ? { available: true, sections: kept.layout.sections }
+      : { available: false, reason: kept.reason };
+  }
+
+  private async keepableLayout(
+    resume: Resume,
+    resumeId: string,
+    userId: string,
+  ): Promise<{ layout: OriginalLayout; template: ResumeTemplate } | { reason: string }> {
+    try {
+      if (!resume.source?.storageKey) return { reason: NO_ORIGINAL_LAYOUT };
+      const source = await this.getSource(resumeId, userId);
+      const layout = await readOriginalLayout({ filename: source.filename, bytes: source.buffer });
+      const check = reproducibility(layout);
+      // Built here so a layout the template cannot handle is a reason, not a 500.
+      return 'reason' in check ? { reason: check.reason } : { layout, template: layoutTemplate(layout) };
+    } catch (error) {
+      if (error instanceof BadRequestException) return { reason: error.message };
+      return { reason: 'We could not read the layout of your original résumé. Pick one of the templates instead.' };
+    }
   }
 
   /** Saved résumé fields, overlaid with the review's grounded extraction unless user-edited. */

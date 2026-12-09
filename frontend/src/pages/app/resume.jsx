@@ -419,6 +419,9 @@ export default function AppResume() {
   const start = async (requestedSourceSessionId) => {
     if (!sessionRestoreDone || budgetBlocked) return;
     const sourceSessionId = requestedSourceSessionId || carryFromSessionId;
+    // A session-only layout is only valid while carrying from a session that has it.
+    const inCatalogue = (templates || []).some((t) => t.key === templateKey);
+    const sendKey = inCatalogue || sourceSessionId ? templateKey : templates?.[0]?.key || "";
     setError(null);
     setPhase("provisioning");
     try {
@@ -436,8 +439,9 @@ export default function AppResume() {
         ...(sourceSessionId ? { carryFromSessionId: sourceSessionId } : {}),
         // These are also sent while carrying. They begin as the source
         // session's look, and any visible setup change must be honoured.
-        ...(templateKey ? { templateKey } : {}),
-        ...(Object.keys(vibe).length ? { vibe } : {}),
+        ...(sendKey ? { templateKey: sendKey } : {}),
+        // A session-only layout has no look options to send.
+        ...(inCatalogue && Object.keys(vibe).length ? { vibe } : {}),
       }, headers));
       sessionRef.current = next;
       setSession(next);
@@ -462,6 +466,15 @@ export default function AppResume() {
     }
   };
 
+  /** A session-only layout (JOB-170) is not in the catalogue, so setup falls back to the catalogue default. */
+  const resetSetupLook = () => {
+    const list = templates || [];
+    if (list.some((t) => t.key === templateKey)) return;
+    const first = list[0];
+    setTemplateKey(first?.key || "");
+    setVibe(first ? defaultVibe(first) : {});
+  };
+
   const chooseNewSession = async () => {
     if (!session || busy) return;
     setError(null);
@@ -476,6 +489,7 @@ export default function AppResume() {
       await router.replace({ pathname: "/app/resume", query: { mode: "generate" } }, undefined, { shallow: true });
       setSession(null);
       setPdfBase64("");
+      resetSetupLook();
     } catch (e) {
       lifecycleEnded.current.delete(session.id);
       setError(e);
@@ -605,6 +619,9 @@ export default function AppResume() {
     if (!session || sessionOver || busy || budgetBlocked) return;
     const changingTemplate =
       next.templateKey && next.templateKey !== session.templateKey;
+    const nextTemplateName = session.layoutTemplate && next.templateKey === session.layoutTemplate.key
+      ? session.layoutTemplate.name
+      : templateName(templates, next.templateKey);
 
     setError(null);
     setPhase("working");
@@ -616,7 +633,7 @@ export default function AppResume() {
       {
         role: "you",
         text: changingTemplate
-          ? `Switch to the ${templateName(templates, next.templateKey)} template.`
+          ? `Switch to the ${nextTemplateName} template.`
           : `Change the look: ${describeVibe(templates, session.templateKey, next.vibe)}.`,
       },
     ]);
@@ -1520,6 +1537,10 @@ function SetupForm(p) {
 
 function Workspace(p) {
   const { session } = p;
+  // JOB-170: "Keep my layout" lives on the session, not in the catalogue, and has no look knobs.
+  const sessionTemplates = session?.layoutTemplate
+    ? [{ knobs: [], previewSvg: "", ...session.layoutTemplate }, ...(p.templates || [])]
+    : p.templates;
   return (
     <>
       <div
@@ -1538,7 +1559,7 @@ function Workspace(p) {
       >
         <Stat
           k="Template"
-          v={templateName(p.templates, session.templateKey) || "—"}
+          v={templateName(sessionTemplates, session.templateKey) || "—"}
           testId="session-template"
         />
         <Stat
@@ -1664,7 +1685,7 @@ function Workspace(p) {
 
       {!p.sessionOver && (
         <LookPanel
-          templates={p.templates}
+          templates={sessionTemplates}
           session={session}
           busy={p.busy}
           budgetBlocked={p.budgetBlocked}

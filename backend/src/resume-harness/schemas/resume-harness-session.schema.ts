@@ -193,6 +193,10 @@ export class ResumeHarnessSession {
   @Prop()
   templateKey?: string;
 
+  /** The server-built "Keep my layout" template, when the session writes into it. */
+  @Prop({ type: Object })
+  layoutTemplate?: Record<string, any>;
+
   /** Knob choices in force, as `knobKey -> optionValue`. */
   @Prop({ type: Object, default: {} })
   vibe: Record<string, string>;
