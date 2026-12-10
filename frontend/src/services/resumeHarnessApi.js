@@ -241,6 +241,10 @@ export const revertResumeLook = (id) =>
 export const getHarnessPdf = (id) =>
   apiCall(`/api/resume-harness/sessions/${id}/pdf`);
 
+/** GET /api/resume-harness/sessions/:id/docx -> { docxBase64 } (Word sessions only) */
+export const getSessionDocx = (id) =>
+  apiCall(`/api/resume-harness/sessions/${id}/docx`);
+
 /** Release the sandbox while retaining the document and revision history. */
 export const endHarnessSession = (id) =>
   apiCall(`/api/resume-harness/sessions/${id}/end`, { method: "POST" });

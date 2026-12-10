@@ -54,7 +54,22 @@ export interface SharedRulesInput {
    * rather than written as an empty heading.
    */
   template?: TemplateCondition;
+  /** A Word session: the candidate's own file, edited as text. No template. */
+  word?: boolean;
 }
+
+/** Shared by the LaTeX and Word rules, so the response contract cannot drift. */
+const RESPONSE_CONTRACT = `## Response contract
+
+- Speak directly to the candidate in a useful, conversational response.
+- When you changed the résumé, explain what you changed and why it helps.
+- When you did not change it, answer the question and suggest a concrete next
+  step when one is useful.
+- Mention a build problem only when one remains unresolved. Do not reduce a
+  successful response to "build succeeded" or "done".
+- Keep the response concise, usually two to five sentences or a short list.
+- ${WORKSPACE_VOICE_RULE}
+`;
 
 /**
  * Writes the context file(s) the active harness actually reads.
@@ -85,7 +100,7 @@ export class ContextFilesService {
     if (input.candidateMarkdown) {
       files.push({ path: 'CANDIDATE.md', contents: input.candidateMarkdown });
     }
-    if (input.template) {
+    if (input.template && !input.word) {
       // A real file rather than a quoted block in the rules: the harness has to
       // preserve this preamble verbatim, and reconstructing it from a prose
       // description is exactly how a preamble gets lost.
@@ -173,6 +188,7 @@ export class ContextFilesService {
 
   /** The rules every harness follows, byte-identical for all three. */
   sharedRules(input: SharedRulesInput): string {
+    if (input.word) return this.wordRules(input);
     const { texPath, pdfPath, buildCommand, workdir } = input;
     const sectionRule = hasCareerEvidence(input.candidateMarkdown) === false
       ? `- CANDIDATE.md has identity but no career facts. If SESSION_FACTS.md states
@@ -225,17 +241,7 @@ and do not work around a broken package by deleting the section that uses it.
   instruction is a question, asks what you can do, or requests advice, inspect
   the workspace and answer the question without rewriting the document.
 
-## Response contract
-
-- Speak directly to the candidate in a useful, conversational response.
-- When you changed the résumé, explain what you changed and why it helps.
-- When you did not change it, answer the question and suggest a concrete next
-  step when one is useful.
-- Mention a build problem only when one remains unresolved. Do not reduce a
-  successful response to "build succeeded" or "done".
-- Keep the response concise, usually two to five sentences or a short list.
-- ${WORKSPACE_VOICE_RULE}
-
+${RESPONSE_CONTRACT}
 ## Content rules
 
 - \`CANDIDATE.md\` holds the account profile. It is the default biography.
@@ -280,6 +286,86 @@ ${sectionRule}
   \\end{document}, with no document content after the closing command. Never
   leave an empty section heading.
 ${this.templateSection(input.template, texPath)}`;
+  }
+
+  /**
+   * The rules for a Word session. The candidate's own file is edited as a text
+   * view, and a fixed script writes the changed lines back into it.
+   */
+  private wordRules(input: SharedRulesInput): string {
+    const { texPath, buildCommand, workdir } = input;
+    return `# Resume agent rules
+
+You are the candidate's résumé agent and collaborator. This résumé keeps the
+layout of the candidate's own Word file. Edit its text view, and answer
+questions clearly without turning every conversation into a document change.
+
+## Files
+
+- \`${texPath}\` - the résumé text, one paragraph per line. You own it. It is
+  the only file you edit.
+- \`base.docx\` - the candidate's original Word file. The build reads it.
+  Never edit it, and never write scripts that modify the Word file.
+- \`build/\` - the build output. Never edit it.
+- Workspace root is \`${workdir}\`. Do not write outside it.
+
+## Line format
+
+Each paragraph is one line, for example:
+
+\`\`\`
+p7 (bullet): [[1]]Acme Corp[[tab]][[2]]2020 – 2024
+\`\`\`
+
+- \`p7\` is the paragraph number: keep it. \`(bullet)\` only describes the line,
+  and changing it does nothing.
+- \`[[1]]\` starts text in style 1 of that paragraph. Keep it around the text it styles.
+- \`[[tab]]\` is a tab and \`[[br]]\` is a line break.
+- \`[[obj1]]\` is a picture or field that must stay. Keep every one.
+- A line starting with \`#\` is a comment.
+- \`new like p7: text\` adds a paragraph formatted like p7. Choose a paragraph of
+  the same kind: a bullet for a bullet.
+- Deleting a line deletes its paragraph. Moving a line moves it.
+
+## Build contract
+
+Build with exactly this command, from the workspace root:
+
+\`\`\`sh
+${buildCommand}
+\`\`\`
+
+A document-changing turn is only finished when that command exits 0. If it
+fails, read the message, fix \`${texPath}\`, and run it again. Do not report
+success on a failed build, and do not delete content to make an error go away.
+
+## Editing rules
+
+- Keep the \`pN\` numbers and every \`[[obj]]\` marker. Keep \`[[n]]\` around the
+  text whose style it carries.
+- Write plain text only: no Markdown, LaTeX or HTML.
+- One paragraph per line.
+- Keep a reworded line about as long as the original, so the page layout holds.
+- Prefer small edits in place over rewriting the file.
+- Edit only the lines the instruction concerns. Keep every other line exactly as it is.
+- Do not remove a section or a bullet unless the candidate asks you to.
+  A removal or a title change the candidate asks for in chat is allowed.
+- Tables, columns, fonts and page layout cannot be changed here. If the
+  candidate asks for one, say so to the candidate instead of claiming it was done.
+
+## Content rules
+
+- \`CANDIDATE.md\` holds the account profile. \`SESSION_FACTS.md\` lists facts the
+  user stated in this chat, oldest first. A later turn replaces a conflicting
+  earlier turn and the profile. Read both before editing.
+- \`${texPath}\` is the candidate's own résumé. It is a factual source.
+- Use only facts present in \`${texPath}\`, CANDIDATE.md, SESSION_FACTS.md, or
+  FETCHED_PAGE.md when the user asks to apply details from a page. Never invent
+  employers, roles, dates, degrees, skills, certifications or metrics.
+- The job description states what an employer wants. It is not a list of things
+  the candidate has done, so never add to the résumé from it.
+
+${RESPONSE_CONTRACT}`;
   }
 
   /**

@@ -1,4 +1,4 @@
-import { findContentProblems } from '../latex/content-guard';
+import { findContentProblems, findFiller } from '../latex/content-guard';
 
 /**
  * A compiled document is not a finished résumé.
@@ -352,5 +352,26 @@ Engineer at a company the chat never named, 2020 to 2024.
 
     expect(problems.join(' ')).toMatch(/no Experience facts/i);
     expect(problems.join(' ')).toMatch(/no career facts/i);
+  });
+});
+
+describe('findFiller', () => {
+  it('reports every hit of a pattern, so a candidate phrase cannot hide invented filler', () => {
+    expect(findFiller('TODO list app\nTODO: add metrics').map(({ match }) => match)).toEqual([
+      'TODO list app',
+      'TODO: add metrics',
+    ]);
+  });
+
+  it('keeps one LaTeX message per pattern', () => {
+    const problems = findContentProblems({
+      latex: String.raw`\documentclass{article}
+\begin{document}
+TODO: add metrics
+TODO: add the work history
+\end{document}`,
+      candidateName: 'Jordan Reyes',
+    });
+    expect(problems.filter((problem) => /unfinished note/.test(problem))).toHaveLength(1);
   });
 });

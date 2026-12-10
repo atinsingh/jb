@@ -98,10 +98,10 @@ export class DockerSandboxDriver implements SandboxDriver {
       // The image's API healthcheck does not apply to this sleeping sandbox.
       '--no-healthcheck',
       // Bound the blast radius of a runaway agent loop. Ceiling, not a
-      // reservation — idle is a sleep. 512m is tight for latexmk; OOM is a
-      // failed compile, not a second container.
+      // reservation — idle is a sleep. 512m is too tight for LibreOffice; OOM
+      // is a failed compile, not a second container.
       '--memory',
-      '512m',
+      '1g',
       '--pids-limit',
       '512',
     ];

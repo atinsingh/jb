@@ -107,23 +107,16 @@ export class ResumeTemplateService {
    * that section. Naming a template that does not exist is still a 404: that
    * request cannot be honoured, and pretending otherwise would show the
    * candidate a template they did not get.
-   *
-   * `custom` is a server-built template that is not in the catalogue ("Keep my
-   * layout"). When the effective key names it, it is used as-is.
    */
   async resolve(
     templateKey: string | undefined,
     requested: VibeState | undefined,
     base?: { templateKey?: string; vibe?: VibeState },
-    custom?: ResumeTemplate,
   ): Promise<ResolvedLook> {
     const key = templateKey || base?.templateKey;
-    const template =
-      custom && key === custom.key
-        ? custom
-        : key
-          ? await this.mustGet(key)
-          : await this.defaultTemplate();
+    const template = key
+      ? await this.mustGet(key)
+      : await this.defaultTemplate();
 
     if (!template) return { vibe: {} };
 

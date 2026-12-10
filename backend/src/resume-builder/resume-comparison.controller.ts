@@ -55,12 +55,6 @@ export class ResumeComparisonController {
     return this.comparison.prepareCorrection(id, req.user._id.toString(), body?.templateKey);
   }
 
-  @Get(':id/original-layout')
-  @ApiOperation({ summary: 'Whether the uploaded original résumé layout can be kept in a corrected résumé' })
-  originalLayout(@Param('id') id: string, @Request() req: any) {
-    return this.comparison.originalLayout(id, req.user._id.toString());
-  }
-
   @Get(':id/compare/review/:sessionId')
   review(@Param('id') id: string, @Param('sessionId') sessionId: string, @Request() req: any) {
     return this.comparison.reviewComments(id, req.user._id.toString(), sessionId);

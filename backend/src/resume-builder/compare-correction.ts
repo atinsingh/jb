@@ -170,11 +170,15 @@ export function importedResumeFacts(resume: FactResume): string {
   return lines.join('\n').trim();
 }
 
-export function correctionInstruction(annotations: Fix[]): string {
+export function correctionInstruction(annotations: Fix[], keepsLayout = false): string {
   const lines = [
-    'Write the résumé in the selected template using only the facts in the candidate file.',
+    keepsLayout
+      ? 'Apply these fixes to the existing résumé, using only the facts in it and in the candidate file. Change only the lines each fix concerns and leave everything else as it is. Keep every line: reword one or add a new one instead, and do not remove a line, bullet or section, even when a fix suggests it.'
+      : 'Write the résumé in the selected template using only the facts in the candidate file.',
     'Apply a review fix only when those facts support it. Do not invent metrics, employers, titles, or skills to satisfy a fix.',
-    'If a fix asks for evidence that is not in the facts, leave that claim out.',
+    keepsLayout
+      ? 'If a fix asks for evidence that is not in the facts, skip that part of the fix and keep the candidate’s own line. Skip any fix about layout, such as tables, columns, fonts, section order or page length, because the candidate chose to keep their own layout. Never change employer names, job titles, dates, degrees or contact details. In your reply, name each skipped fix in one short sentence.'
+      : 'If a fix asks for evidence that is not in the facts, leave that claim out.',
   ];
   const fixes = (annotations || []).filter((item) => item.fix?.trim()).slice(0, 12);
   if (!fixes.length) return lines.join('\n');

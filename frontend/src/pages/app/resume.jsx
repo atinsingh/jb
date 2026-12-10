@@ -19,6 +19,7 @@ import {
   getHarnessOptions,
   getHarnessSession,
   getResumeTemplates,
+  getSessionDocx,
   restoreHarnessRevision,
   revertResumeLook,
   compareCorrectionKey,
@@ -179,6 +180,7 @@ export default function AppResume() {
   sessionRef.current = session;
   const [sessionRestoreDone, setSessionRestoreDone] = useState(false);
   const [carryFromSessionId, setCarryFromSessionId] = useState("");
+  const [carryKeepsLayout, setCarryKeepsLayout] = useState(false);
   const [instruction, setInstruction] = useState("");
   const [phase, setPhase] = useState("idle");
   const [error, setError] = useState(null);
@@ -419,9 +421,11 @@ export default function AppResume() {
   const start = async (requestedSourceSessionId) => {
     if (!sessionRestoreDone || budgetBlocked) return;
     const sourceSessionId = requestedSourceSessionId || carryFromSessionId;
-    // A session-only layout is only valid while carrying from a session that has it.
-    const inCatalogue = (templates || []).some((t) => t.key === templateKey);
-    const sendKey = inCatalogue || sourceSessionId ? templateKey : templates?.[0]?.key || "";
+    // "Continue from here" passes its own session; "New session" sets carry state.
+    // A carried Word session keeps its layout, so no template or look is sent.
+    const keepsLayout = requestedSourceSessionId
+      ? !!session?.keepsOriginalLayout
+      : carryKeepsLayout;
     setError(null);
     setPhase("provisioning");
     try {
@@ -439,13 +443,13 @@ export default function AppResume() {
         ...(sourceSessionId ? { carryFromSessionId: sourceSessionId } : {}),
         // These are also sent while carrying. They begin as the source
         // session's look, and any visible setup change must be honoured.
-        ...(sendKey ? { templateKey: sendKey } : {}),
-        // A session-only layout has no look options to send.
-        ...(inCatalogue && Object.keys(vibe).length ? { vibe } : {}),
+        ...(!keepsLayout && templateKey ? { templateKey } : {}),
+        ...(!keepsLayout && Object.keys(vibe).length ? { vibe } : {}),
       }, headers));
       sessionRef.current = next;
       setSession(next);
       setCarryFromSessionId("");
+      setCarryKeepsLayout(false);
       window.sessionStorage.setItem(ACTIVE_SESSION_KEY, next.id);
       await router.replace(
         { pathname: "/app/resume", query: { session: next.id } },
@@ -466,15 +470,6 @@ export default function AppResume() {
     }
   };
 
-  /** A session-only layout (JOB-170) is not in the catalogue, so setup falls back to the catalogue default. */
-  const resetSetupLook = () => {
-    const list = templates || [];
-    if (list.some((t) => t.key === templateKey)) return;
-    const first = list[0];
-    setTemplateKey(first?.key || "");
-    setVibe(first ? defaultVibe(first) : {});
-  };
-
   const chooseNewSession = async () => {
     if (!session || busy) return;
     setError(null);
@@ -485,11 +480,11 @@ export default function AppResume() {
         await endHarnessSession(session.id);
       }
       setCarryFromSessionId(session.id);
+      setCarryKeepsLayout(!!session.keepsOriginalLayout);
       window.sessionStorage.removeItem(ACTIVE_SESSION_KEY);
       await router.replace({ pathname: "/app/resume", query: { mode: "generate" } }, undefined, { shallow: true });
       setSession(null);
       setPdfBase64("");
-      resetSetupLook();
     } catch (e) {
       lifecycleEnded.current.delete(session.id);
       setError(e);
@@ -550,6 +545,8 @@ export default function AppResume() {
           receivedResult = true;
           const s = acceptSession(event.session);
           if (s.pdfBase64) setPdfBase64(s.pdfBase64);
+          // A Word turn that changed the document but produced no PDF must not keep the old one.
+          else if (s.keepsOriginalLayout && s.revision !== session.revision && !s.hasCurrentPdf) setPdfBase64("");
           setMessages(sessionMessages(s));
           void loadBudget();
         } else if (event.type === "error") {
@@ -586,12 +583,14 @@ export default function AppResume() {
   };
 
   useEffect(() => {
-    if (!session?.id || session.status !== "active" || session.revision || session.conversation?.length || phase !== "ready" || busy || budgetBlocked) return;
+    // A résumé that keeps its layout opens with the original as revision 1.
+    const untouched = (session?.revision || 0) <= (session?.keepsOriginalLayout ? 1 : 0);
+    if (!session?.id || session.status !== "active" || !untouched || session.conversation?.length || phase !== "ready" || busy || budgetBlocked) return;
     const text = window.sessionStorage.getItem(compareCorrectionKey(session.id));
     if (!text) return;
     window.sessionStorage.removeItem(compareCorrectionKey(session.id));
     void send(text);
-  }, [session?.id, session?.status, session?.revision, phase, busy, budgetBlocked]);
+  }, [session?.id, session?.status, session?.revision, session?.keepsOriginalLayout, phase, busy, budgetBlocked]);
 
   /**
    * Choose a template before the session exists.
@@ -619,9 +618,6 @@ export default function AppResume() {
     if (!session || sessionOver || busy || budgetBlocked) return;
     const changingTemplate =
       next.templateKey && next.templateKey !== session.templateKey;
-    const nextTemplateName = session.layoutTemplate && next.templateKey === session.layoutTemplate.key
-      ? session.layoutTemplate.name
-      : templateName(templates, next.templateKey);
 
     setError(null);
     setPhase("working");
@@ -633,7 +629,7 @@ export default function AppResume() {
       {
         role: "you",
         text: changingTemplate
-          ? `Switch to the ${nextTemplateName} template.`
+          ? `Switch to the ${templateName(templates, next.templateKey)} template.`
           : `Change the look: ${describeVibe(templates, session.templateKey, next.vibe)}.`,
       },
     ]);
@@ -788,19 +784,22 @@ export default function AppResume() {
     }
   };
 
+  const fileBase = (targetRole || "resume").replace(/[^\w-]+/g, "-").toLowerCase();
+
   const downloadPdf = () => {
     if (!pdfBase64) return;
-    const bytes = Uint8Array.from(atob(pdfBase64), (c) => c.charCodeAt(0));
-    const url = URL.createObjectURL(
-      new Blob([bytes], { type: "application/pdf" }),
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${(targetRole || "resume").replace(/[^\w-]+/g, "-").toLowerCase()}.pdf`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    saveBase64File(pdfBase64, "application/pdf", `${fileBase}.pdf`);
+  };
+
+  const downloadDocx = async () => {
+    if (!session?.id) return;
+    try {
+      const { docxBase64 } = await getSessionDocx(session.id);
+      if (!docxBase64) throw new Error("The Word file is not available yet. Generate the resume again and retry.");
+      saveBase64File(docxBase64, DOCX_MIME, `${fileBase}.docx`);
+    } catch (e) {
+      setError(e);
+    }
   };
 
   return (
@@ -976,6 +975,7 @@ export default function AppResume() {
               pickTemplate,
               vibe,
               setVibe,
+              carryKeepsLayout,
               busy,
               phase,
               sessionRestoreDone,
@@ -1002,6 +1002,7 @@ export default function AppResume() {
               error,
               pdfBase64,
               downloadPdf,
+              downloadDocx,
               end,
               start,
               templates,
@@ -1022,6 +1023,21 @@ export default function AppResume() {
       </div>
     </Shell>
   );
+}
+
+const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+/** Save a base64 file the way the browser saves a download. */
+function saveBase64File(base64, type, filename) {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 function BudgetSummary({ budget, estimate }) {
@@ -1100,7 +1116,9 @@ function sessionMessages(session) {
       };
     });
   }
-  return (session.turns || []).flatMap((turn) => [
+  // A Word session's opening turn (revision 1) is the original file, not a message.
+  const turns = session.keepsOriginalLayout ? (session.turns || []).filter((turn) => turn.revision > 1) : session.turns || [];
+  return turns.flatMap((turn) => [
     {
       role: "you",
       text:
@@ -1191,15 +1209,23 @@ function Setup(p) {
           </div>
 
           <aside className="jbres-aside">
-            <Card testId="template-panel">
-              <TemplatePicker
-                templates={p.templates}
-                templateKey={p.templateKey}
-                pickTemplate={p.pickTemplate}
-                vibe={p.vibe}
-                setVibe={p.setVibe}
-              />
-            </Card>
+            {p.carryKeepsLayout ? (
+              <Card testId="layout-panel">
+                <Field title="Layout">
+                  <p style={{ fontSize: 13.5, color: T.fg2, margin: 0 }}>Keeps your own layout</p>
+                </Field>
+              </Card>
+            ) : (
+              <Card testId="template-panel">
+                <TemplatePicker
+                  templates={p.templates}
+                  templateKey={p.templateKey}
+                  pickTemplate={p.pickTemplate}
+                  vibe={p.vibe}
+                  setVibe={p.setVibe}
+                />
+              </Card>
+            )}
           </aside>
         </div>
       )}
@@ -1537,10 +1563,6 @@ function SetupForm(p) {
 
 function Workspace(p) {
   const { session } = p;
-  // JOB-170: "Keep my layout" lives on the session, not in the catalogue, and has no look knobs.
-  const sessionTemplates = session?.layoutTemplate
-    ? [{ knobs: [], previewSvg: "", ...session.layoutTemplate }, ...(p.templates || [])]
-    : p.templates;
   return (
     <>
       <div
@@ -1559,7 +1581,7 @@ function Workspace(p) {
       >
         <Stat
           k="Template"
-          v={templateName(sessionTemplates, session.templateKey) || "—"}
+          v={session.keepsOriginalLayout ? "Your own layout" : templateName(p.templates, session.templateKey) || "—"}
           testId="session-template"
         />
         <Stat
@@ -1578,9 +1600,20 @@ function Workspace(p) {
           <button
             data-testid="download-pdf"
             onClick={p.downloadPdf}
+            disabled={session.keepsOriginalLayout && p.busy}
             style={ghostBtn}
           >
             Download PDF
+          </button>
+        )}
+        {p.pdfBase64 && session.keepsOriginalLayout && (
+          <button
+            data-testid="download-docx"
+            onClick={p.downloadDocx}
+            disabled={p.busy}
+            style={ghostBtn}
+          >
+            Download Word
           </button>
         )}
         {!p.sessionOver && (
@@ -1683,9 +1716,9 @@ function Workspace(p) {
         </div>
       )}
 
-      {!p.sessionOver && (
+      {!p.sessionOver && !session.keepsOriginalLayout && (
         <LookPanel
-          templates={sessionTemplates}
+          templates={p.templates}
           session={session}
           busy={p.busy}
           budgetBlocked={p.budgetBlocked}
@@ -2000,6 +2033,8 @@ function Workspace(p) {
             </div>
           </details>
 
+          {/* A Word session's latex is its numbered text view, not LaTeX source. */}
+          {!session.keepsOriginalLayout && (
           <details style={{ borderTop: `1px solid ${T.line}` }}>
             <summary
               style={{ ...label, padding: "11px 18px", cursor: "pointer" }}
@@ -2024,6 +2059,7 @@ function Workspace(p) {
               {session.latex || "Nothing yet."}
             </pre>
           </details>
+          )}
         </section>
       </div>
     </>

@@ -4,14 +4,6 @@ import { ResumeSchema } from '../schemas/resume.schema';
 import { ResumeComparisonService } from './resume-comparison.service';
 import { AtsParseabilityService } from '../ats/ats-parseability.service';
 import { AtsMatchService } from '../ats/ats-match.service';
-import { layoutTemplate, readOriginalLayout, reproducibility } from './original-layout';
-
-jest.mock('./original-layout', () => ({
-  ORIGINAL_LAYOUT_KEY: 'original-layout',
-  readOriginalLayout: jest.fn(),
-  reproducibility: jest.fn(),
-  layoutTemplate: jest.fn(),
-}));
 
 describe('ResumeComparisonService', () => {
   const userId = '507f1f77bcf86cd799439011';
@@ -794,6 +786,67 @@ describe('ResumeComparisonService', () => {
     expect(harness.startSession).not.toHaveBeenCalled();
   });
 
+  it('keeps the layout by starting a Word session on the original file with no templateKey (JOB-170)', async () => {
+    const bytes = Buffer.from('docx-bytes');
+    resumeModel.findOne.mockReturnValue({ exec: () => Promise.resolve({
+      ...resume,
+      source: { jobDescription: 'Backend engineer', storageKey: `resumes/compare/${userId}/original.docx`, originalFilename: 'resume.DOCX' },
+    }) });
+    // Read once for the original file and once more while building the candidate facts.
+    storage.getBuffer.mockResolvedValueOnce(bytes).mockResolvedValueOnce(bytes);
+    reviews.findOne.mockReturnValue({ sort: () => ({ exec: async () => ({
+      jobText: 'Backend engineer',
+      result: { annotations: [{ message: 'Vague', fix: 'Name the billing system.', quote: 'Built APIs.' }] },
+    }) }) });
+    aliases.resolveAutomaticForUser.mockResolvedValue({ model: 'nova', effort: 'low' });
+    harness.startSession.mockResolvedValue({ id: 'session-word' });
+
+    const prepared = await service.prepareCorrection('resume-1', userId, 'original-layout');
+
+    const input = harness.startSession.mock.calls[0][1];
+    expect(input.original).toEqual({ filename: 'resume.DOCX', bytes });
+    expect(input).not.toHaveProperty('templateKey');
+    expect(prepared.instruction).toContain('existing résumé');
+    expect(prepared.session.id).toBe('session-word');
+  });
+
+  it.each([
+    ['no uploaded original', {}],
+    ['a .txt original', { storageKey: `resumes/compare/${userId}/original.txt`, originalFilename: 'resume.txt' }],
+    ['a legacy .doc original', { storageKey: `resumes/compare/${userId}/original.doc`, originalFilename: 'resume.doc' }],
+  ])('refuses Keep my layout for %s before resolving a model or starting a session (JOB-170)', async (_label, source) => {
+    resumeModel.findOne.mockReturnValue({ exec: () => Promise.resolve({
+      ...resume,
+      source: { jobDescription: 'Backend engineer', ...source },
+    }) });
+    reviews.findOne.mockReturnValue({ sort: () => ({ exec: async () => ({
+      jobText: 'Backend engineer',
+      result: { annotations: [{ message: 'Vague', fix: 'Name the billing system.', quote: 'Built APIs.' }] },
+    }) }) });
+
+    await expect(service.prepareCorrection('resume-1', userId, 'original-layout')).rejects.toThrow(
+      new BadRequestException('Keep my layout needs your original résumé file. Upload it as a PDF or DOCX to use it.'),
+    );
+    expect(aliases.resolveAutomaticForUser).not.toHaveBeenCalled();
+    expect(harness.startSession).not.toHaveBeenCalled();
+  });
+
+  it('never sends the original file to an ordinary template session (JOB-170)', async () => {
+    reviews.findOne.mockReturnValue({ sort: () => ({ exec: async () => ({
+      jobText: undefined,
+      result: { annotations: [{ message: 'Vague', fix: 'Name the billing system.', quote: 'Built APIs.' }] },
+    }) }) });
+    aliases.resolveAutomaticForUser.mockResolvedValue({ model: 'nova', effort: 'low' });
+    harness.startSession.mockResolvedValue({ id: 'session-template' });
+
+    const prepared = await service.prepareCorrection('resume-1', userId, 'classic');
+
+    const input = harness.startSession.mock.calls[0][1];
+    expect(input.templateKey).toBe('classic');
+    expect(input).not.toHaveProperty('original');
+    expect(prepared.instruction).toContain('selected template');
+  });
+
   it('does not expose another user\'s imported resume', async () => {
     resumeModel.findOne.mockReturnValue({ exec: () => Promise.resolve(null) });
 
@@ -1045,112 +1098,5 @@ describe('ResumeComparisonService', () => {
       expect.objectContaining({ id: 'AGENT_ATS_1', section: 'personal' }),
       expect.objectContaining({ id: 'AGENT_ATS_2', section: 'experience' }),
     ]));
-  });
-
-  describe('Keep my layout (JOB-170)', () => {
-    const originalPath = `resumes/compare/${userId}/original.pdf`;
-    const layout = { source: 'pdf', columns: 1, sections: ['Experience', 'Skills'] };
-    const template = { key: 'original-layout', name: 'Keep my layout' };
-    const readLayout = readOriginalLayout as unknown as jest.Mock;
-    const checkLayout = reproducibility as unknown as jest.Mock;
-    const buildTemplate = layoutTemplate as unknown as jest.Mock;
-
-    beforeEach(() => {
-      readLayout.mockReset();
-      checkLayout.mockReset();
-      buildTemplate.mockReset();
-      readLayout.mockResolvedValue(layout);
-      checkLayout.mockReturnValue({ ok: true });
-      buildTemplate.mockReturnValue(template);
-      resumeModel.findOne.mockReturnValue({ exec: () => Promise.resolve({
-        ...resume,
-        source: { storageKey: originalPath, originalFilename: 'original.pdf', jobDescription: 'Backend engineer' },
-      }) });
-      reviews.findOne.mockReturnValue({ sort: () => ({ exec: async () => ({
-        jobText: 'Backend engineer',
-        result: { annotations: [] },
-      }) }) });
-      aliases.resolveAutomaticForUser.mockResolvedValue({ model: 'nova', effort: 'low' });
-      harness.startSession.mockResolvedValue({ id: 'session-layout' });
-    });
-
-    it('is unavailable without an uploaded original', async () => {
-      resumeModel.findOne.mockReturnValue({ exec: () => Promise.resolve({ ...resume }) });
-
-      await expect((service as any).originalLayout('resume-1', userId)).resolves.toEqual({
-        available: false,
-        reason: 'Keep my layout needs your original résumé file. Upload it as a PDF or DOCX to use it.',
-      });
-      expect(readLayout).not.toHaveBeenCalled();
-    });
-
-    it('is unavailable with the reason a two-column original cannot be rebuilt', async () => {
-      checkLayout.mockReturnValue({ ok: false, reason: 'Two-column layouts cannot be rebuilt yet.' });
-
-      await expect((service as any).originalLayout('resume-1', userId)).resolves.toEqual({
-        available: false,
-        reason: 'Two-column layouts cannot be rebuilt yet.',
-      });
-    });
-
-    it('is available with the original sections for a rebuildable layout', async () => {
-      await expect((service as any).originalLayout('resume-1', userId)).resolves.toEqual({
-        available: true,
-        sections: ['Experience', 'Skills'],
-      });
-    });
-
-    it('reads the layout from the original bytes without a text parse', async () => {
-      parser.extractText.mockClear();
-
-      await expect((service as any).originalLayout('resume-1', userId)).resolves.toEqual({
-        available: true,
-        sections: ['Experience', 'Skills'],
-      });
-      expect(readLayout).toHaveBeenCalledWith({ filename: 'original.pdf', bytes: Buffer.from('%PDF-preview') });
-      expect(parser.extractText).not.toHaveBeenCalled();
-    });
-
-    it('is not found for a résumé that belongs to another user', async () => {
-      resumeModel.findOne.mockReturnValue({ exec: () => Promise.resolve(null) });
-
-      await expect((service as any).originalLayout('resume-1', userId)).rejects.toBeInstanceOf(NotFoundException);
-      expect(readLayout).not.toHaveBeenCalled();
-    });
-
-    it('is unavailable with a generic reason when the original cannot be read', async () => {
-      readLayout.mockRejectedValueOnce(new Error('zip bomb detected'));
-
-      await expect((service as any).originalLayout('resume-1', userId)).resolves.toEqual({
-        available: false,
-        reason: 'We could not read the layout of your original résumé. Pick one of the templates instead.',
-      });
-    });
-
-    it('starts the correction in a template rebuilt from the original layout', async () => {
-      const prepared = await service.prepareCorrection('resume-1', userId, 'original-layout');
-
-      expect(buildTemplate).toHaveBeenCalledWith(layout);
-      expect(harness.startSession).toHaveBeenCalledWith(userId, expect.objectContaining({
-        templateKey: 'original-layout',
-        layoutTemplate: template,
-      }));
-      expect(prepared.session.id).toBe('session-layout');
-    });
-
-    it('does not start a correction when the original layout cannot be rebuilt', async () => {
-      checkLayout.mockReturnValue({ ok: false, reason: 'Two-column layouts cannot be rebuilt yet.' });
-
-      await expect(service.prepareCorrection('resume-1', userId, 'original-layout'))
-        .rejects.toThrow(new BadRequestException('Two-column layouts cannot be rebuilt yet.'));
-      expect(harness.startSession).not.toHaveBeenCalled();
-    });
-
-    it('does not read the original layout for a catalogue template', async () => {
-      await service.prepareCorrection('resume-1', userId, 'modern-sans');
-
-      expect(readLayout).not.toHaveBeenCalled();
-      expect(harness.startSession.mock.calls[0][1].layoutTemplate).toBeUndefined();
-    });
   });
 });

@@ -24,12 +24,27 @@ COPY --from=node-runtime /usr/local/ /usr/local/
 # TeX Live: `recommended` covers the packages a resume realistically needs
 # (fontspec, enumitem, geometry, hyperref, titlesec) without pulling the ~5GB
 # full distribution. latexmk drives the build loop.
+#
+# LibreOffice renders a candidate's own Word résumé (JOB-170). The fonts are
+# metric-compatible stand-ins for Calibri, Cambria, Arial and Times New Roman,
+# common web fonts, and Latin Modern for PDFs that were written in LaTeX.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       texlive-latex-base \
       texlive-latex-recommended \
       texlive-latex-extra \
       texlive-fonts-recommended \
       latexmk \
+      libreoffice-writer-nogui \
+      fonts-crosextra-carlito \
+      fonts-crosextra-caladea \
+      fonts-liberation \
+      fonts-dejavu-core \
+      fonts-ebgaramond \
+      fonts-lato \
+      fonts-open-sans \
+      fonts-roboto-unhinted \
+      fonts-lmodern \
+      poppler-utils \
       ca-certificates \
       curl \
       git \
@@ -50,6 +65,10 @@ RUN npm install -g --no-fund --no-audit @ai-sdk/openai-compatible@2.0.75
 
 COPY jobocate_ats.py /opt/resume-matcher/jobocate_ats.py
 RUN chmod 0555 /opt/resume-matcher/jobocate_ats.py
+
+COPY jobocate_docx.py jobocate_pdf.py /opt/jobocate/
+COPY fonts-local.conf /etc/fonts/local.conf
+RUN chmod 0555 /opt/jobocate/*.py && fc-cache -f
 
 WORKDIR /workspace
 RUN mkdir -p /workspace/build

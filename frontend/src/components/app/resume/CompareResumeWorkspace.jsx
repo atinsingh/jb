@@ -9,7 +9,6 @@ import {
   uploadCompareSource,
   getCompareReview,
   getCompareSource,
-  getOriginalLayout,
   updateResume,
 } from '@/services/resumeApi';
 import { compareCorrectionKey, getResumeTemplates } from '@/services/resumeHarnessApi';
@@ -433,7 +432,6 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
   const [sourceBusy, setSourceBusy] = useState(false);
   const [templates, setTemplates] = useState([]);
   const [templateKey, setTemplateKey] = useState('');
-  const [originalLayout, setOriginalLayout] = useState(null);
   const [correcting, setCorrecting] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const compareRequest = useRef(0);
@@ -512,29 +510,10 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
     return () => { cancelled = true; };
   }, [assessment, templates.length]);
 
-  // A different résumé or a newly uploaded original needs a fresh layout check.
-  useEffect(() => { setOriginalLayout(null); setTemplateKey(''); }, [resumeId, sourceBlob]);
-
-  useEffect(() => {
-    if (!assessment || originalLayout) return undefined;
-    let cancelled = false;
-    getOriginalLayout(resumeId)
-      .then((layout) => {
-        if (!cancelled) setOriginalLayout(layout || { available: false });
-      })
-      .catch(() => {
-        if (!cancelled) setOriginalLayout({ available: false });
-      });
-    return () => { cancelled = true; };
-  }, [assessment, originalLayout, resumeId]);
-
-  const layoutAvailable = originalLayout?.available === true;
-  const layoutChecking = !!assessment && originalLayout === null;
-  const chosenKey = templateKey === 'original-layout' && !layoutAvailable ? '' : templateKey;
-  const selectedKey = chosenKey || (layoutAvailable ? 'original-layout' : templates[0]?.key || '');
-  const layoutHint = layoutAvailable
-    ? (selectedKey === 'original-layout' ? "Applies the review's fixes to your own résumé's layout." : '')
-    : originalLayout?.reason || '';
+  // A different résumé starts the template choice over. A late-loading original does not, so a pick survives it.
+  useEffect(() => { setTemplateKey(''); }, [resumeId]);
+  const hasOriginal = !!sourceBlob && /\.(pdf|docx)$/i.test(resume?.source?.originalFilename || '');
+  const selectedKey = templateKey || (hasOriginal ? 'original-layout' : templates[0]?.key || '');
 
   const correct = async () => {
     if (!resumeId || correcting) return;
@@ -644,6 +623,8 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
       const [document, blob] = await Promise.all([getResumeById(resumeId), getCompareSource(resumeId)]);
       setResume(withoutDuplicatedExperienceText(document));
       setSourceBlob(blob);
+      // A newly attached original changes what "Keep my layout" edits, so the choice starts over.
+      setTemplateKey('');
     } catch (cause) {
       setSourceError(cause?.message || 'Could not attach the original resume.');
     } finally {
@@ -956,17 +937,17 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
           </button>
           {assessment && (
             <div style={{ marginTop: 14 }}>
-              {(!!templates.length || layoutAvailable) && (
+              {(hasOriginal || !!templates.length) && (
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700 }}>
                   Template
                   <select aria-label="Corrected résumé template" value={selectedKey} onChange={(event) => setTemplateKey(event.target.value)} disabled={correcting} style={{ ...input, marginTop: 6 }}>
-                    {layoutAvailable && <option value="original-layout">Keep my layout</option>}
+                    {hasOriginal && <option value="original-layout">Keep my layout</option>}
                     {templates.map((template) => <option key={template.key} value={template.key}>{template.name}</option>)}
                   </select>
                 </label>
               )}
-              {layoutHint && <div style={{ fontSize: 12, color: 'var(--jb-v3-fg-2)', marginTop: 6 }}>{layoutHint}</div>}
-              <button type="button" data-testid="compare-correct" onClick={correct} disabled={correcting || comparing || layoutChecking} style={{ ...button, width: '100%', marginTop: 10, opacity: correcting || comparing || layoutChecking ? 0.55 : 1 }}>
+              {selectedKey === 'original-layout' && <div style={{ fontSize: 12, color: 'var(--jb-v3-fg-2)', marginTop: 6 }}>Keeps your own résumé and changes only what the review asks for. You can download it as Word or PDF.</div>}
+              <button type="button" data-testid="compare-correct" onClick={correct} disabled={correcting || comparing} style={{ ...button, width: '100%', marginTop: 10, opacity: correcting || comparing ? 0.55 : 1 }}>
                 {correcting ? 'Starting corrected résumé…' : 'Generate corrected résumé'}
               </button>
             </div>

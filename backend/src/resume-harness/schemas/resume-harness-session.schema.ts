@@ -18,6 +18,9 @@ export class ResumeHarnessTurn {
   pdfKey?: string;
 
   @Prop()
+  docxKey?: string;
+
+  @Prop()
   templateKey?: string;
 
   @Prop({ type: Object, default: {} })
@@ -104,6 +107,14 @@ export class ResumeHarnessSession {
 
   @Prop()
   pdfKey?: string;
+
+  /** The candidate's original Word file. Set only on a session that keeps its layout. */
+  @Prop()
+  baseDocxKey?: string;
+
+  /** Built Word file for the current revision. */
+  @Prop()
+  docxKey?: string;
 
   @Prop({
     type: MongooseSchema.Types.ObjectId,
@@ -193,10 +204,6 @@ export class ResumeHarnessSession {
   @Prop()
   templateKey?: string;
 
-  /** The server-built "Keep my layout" template, when the session writes into it. */
-  @Prop({ type: Object })
-  layoutTemplate?: Record<string, any>;
-
   /** Knob choices in force, as `knobKey -> optionValue`. */
   @Prop({ type: Object, default: {} })
   vibe: Record<string, string>;
@@ -242,6 +249,10 @@ export class ResumeHarnessSession {
   /** The session this one carried its artifact forward from, if any. */
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'ResumeHarnessSession' })
   carriedFrom?: Types.ObjectId;
+
+  /** A Word session's own original text, carried forward so filler is judged against it. */
+  @Prop()
+  originalWordText?: string;
 
   @Prop({ type: [ResumeHarnessTurnSchema], default: [] })
   turns: ResumeHarnessTurn[];

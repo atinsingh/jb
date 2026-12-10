@@ -39,16 +39,4 @@ describe('ResumeComparisonController', () => {
     )).resolves.toEqual({ status: 'active' });
     expect(service.reviewComments).toHaveBeenCalledWith('resume-1', 'user-1', 'session-1');
   });
-
-  it('passes the authenticated user to the original-layout check (JOB-170)', async () => {
-    const expected = { available: true, sections: ['Experience'] };
-    const service = { originalLayout: jest.fn().mockResolvedValue(expected) };
-    const controller = new ResumeComparisonController(service as unknown as ResumeComparisonService);
-
-    await expect((controller as any).originalLayout(
-      'resume-1',
-      { user: { _id: { toString: () => 'user-1' } } },
-    )).resolves.toBe(expected);
-    expect(service.originalLayout).toHaveBeenCalledWith('resume-1', 'user-1');
-  });
 });

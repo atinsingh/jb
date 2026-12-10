@@ -157,30 +157,4 @@ describe('ResumeTemplateService', () => {
     expect(accent.choice).toBe('navy');
     expect(accent.directive).toBe('Use the navy accent.');
   });
-
-  it('uses a server-built layout template for its key without a catalogue lookup', async () => {
-    const layout: any = { ...CLASSIC, key: 'original-layout', name: 'Keep my layout', knobs: [] };
-    model.findOne.mockClear();
-
-    const { template } = await service.resolve('original-layout', undefined, undefined, layout);
-
-    expect(template).toBe(layout);
-    expect(model.findOne).not.toHaveBeenCalled();
-  });
-
-  it('still resolves catalogue keys when a layout template is supplied', async () => {
-    const layout: any = { ...CLASSIC, key: 'original-layout', name: 'Keep my layout', knobs: [] };
-
-    const { template } = await service.resolve('modern-sans', undefined, undefined, layout);
-
-    expect(template.key).toBe('modern-sans');
-  });
-
-  it('still rejects an unknown key when a layout template is supplied', async () => {
-    const layout: any = { ...CLASSIC, key: 'original-layout', name: 'Keep my layout', knobs: [] };
-
-    await expect(
-      service.resolve('no-such-template', undefined, undefined, layout),
-    ).rejects.toBeInstanceOf(NotFoundException);
-  });
 });

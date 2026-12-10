@@ -77,8 +77,6 @@ export const prepareCompareCorrection = async (id, payload = {}) =>
     body: JSON.stringify(payload),
   });
 
-export const getOriginalLayout = (id) => apiCall(`/api/resume-builder/${id}/original-layout`);
-
 // POST /api/resume-builder/:id/generate-pdf  ->  { pdfUrl }
 export const generateResumePdf = async (id) =>
   apiCall(`/api/resume-builder/${id}/generate-pdf`, { method: 'POST' });

@@ -34,6 +34,23 @@ const resumeDoc = (marker: string) =>
     '\\end{document}',
   ].join('\n');
 
+/** The text view of a candidate's Word file, one paragraph per line. */
+const wordSource = (marker: string) =>
+  [
+    '# Word résumé text. Edit only what the instruction asks for.',
+    'p1 (heading): [[1]]Jordan Reyes',
+    'p2 (line): [[1]]Senior Backend Engineer, jordan@example.com',
+    'p3 (heading): [[1]]Experience',
+    'p4 (bullet): [[1]]Staff Engineer at Stripe[[tab]][[2]]2019 – 2024',
+    'p5 (bullet): [[1]]Cut payment retry latency across the EU corridor. ' + marker,
+    'p6 (bullet): [[1]]Led the ledger migration[[tab]][[2]]2022',
+    'p7 (bullet): [[1]]Mentored three engineers',
+  ].join('\n');
+
+const WORD_UPLOAD = { filename: 'cv.docx', bytes: Buffer.from('UPLOAD') };
+const DOCX_TYPE =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
 const ALIAS = {
   alias: 'anthropic/claude-sonnet-4-5/high',
   provider: 'anthropic',
@@ -148,11 +165,23 @@ describe('ResumeHarnessService', () => {
   };
 
   const latex: any = {
-    compile: jest.fn(async () => ({ ok: true, log: '', pdfBase64: 'JVBER' })),
+    compile: jest.fn(async () => ({
+      ok: true, log: '', pdfBase64: 'JVBER', docxBase64: 'UEsDBA==',
+    })),
+    openOriginal: jest.fn(async () => ({
+      base: Buffer.from('DOCX-BASE'),
+      source: wordSource('original'),
+    })),
   };
   const storage: any = {
     put: jest.fn(async () => ({})),
-    getBuffer: jest.fn(async () => Buffer.from('%PDF')),
+    getBuffer: jest.fn(async (key: string) =>
+      key.endsWith('base.docx')
+        ? Buffer.from('DOCX-BASE')
+        : key.endsWith('.docx')
+          ? Buffer.from('DOCX-BUILT')
+          : Buffer.from('%PDF'),
+    ),
     delete: jest.fn(async () => undefined),
   };
 
@@ -1137,6 +1166,15 @@ describe('ResumeHarnessService', () => {
     await expect(service.runTurn('u1', session.id, { instruction: 'Build my resume' })).resolves.toMatchObject({ revision: 1, latex: resumeDoc('saved') });
   });
 
+  it('waits for the review that just finished to release the account instead of dropping the correction', async () => {
+    const session = await start();
+    sandbox.readFile.mockResolvedValueOnce(resumeDoc('corrected'));
+    aiBudget.withCandidateLease.mockImplementationOnce(async () => {
+      throw Object.assign(new Error('Another operation is already running for this account. Nothing was started.'), { code: 'AI_BUDGET_OPERATION_IN_PROGRESS' });
+    });
+    await expect(service.runTurn('u1', session.id, { instruction: 'Apply the review' })).resolves.toMatchObject({ revision: 1, latex: resumeDoc('corrected') });
+  });
+
   it('records a conversational answer without creating a document revision', async () => {
     const session = await start('opencode');
     sandbox.readFile.mockResolvedValueOnce(resumeDoc('v1'));
@@ -1323,7 +1361,8 @@ describe('ResumeHarnessService', () => {
     expect(result.revision).toBe(1);
     expect(result.documentChanged).toBe(false);
     expect(result.turns).toHaveLength(1);
-    expect(result.summary).toMatch(/saved resume\.tex is unchanged/i);
+    expect(result.summary).toMatch(/saved résumé is unchanged/i);
+    expect(result.summary).not.toMatch(/resume\.tex/);
     expect(result.summary).not.toMatch(/done|tailored the résumé/i);
   });
 
@@ -1724,128 +1763,6 @@ describe('ResumeHarnessService', () => {
     expect(seeded.contents).toBe(resumeDoc('carried'));
   });
 
-  it('writes into the candidate’s own layout when a server-built layout template is supplied', async () => {
-    const layoutTemplate = {
-      key: 'original-layout',
-      name: 'Keep my layout',
-      description: 'Your own layout, rebuilt.',
-      skeleton: '% original layout skeleton',
-      constraints: [],
-      knobs: [],
-    };
-    templates.resolve.mockImplementationOnce(async (_key, _vibe, _base, custom) => ({
-      template: custom,
-      vibe: {},
-    }));
-
-    const session = await start('codex', {
-      templateKey: 'original-layout',
-      layoutTemplate,
-    });
-
-    expect(templates.resolve).toHaveBeenCalledWith(
-      'original-layout',
-      undefined,
-      undefined,
-      layoutTemplate,
-    );
-    expect(session.templateKey).toBe('original-layout');
-    expect(session.layoutTemplate).toEqual({
-      key: 'original-layout',
-      name: 'Keep my layout',
-      description: 'Your own layout, rebuilt.',
-    });
-    expect(store[0].layoutTemplate).toEqual(layoutTemplate);
-    const files = sandbox.provision.mock.calls[0][0].files;
-    expect(files.find((f: any) => f.path === 'TEMPLATE.tex').contents).toContain(
-      '% original layout skeleton',
-    );
-  });
-
-  /** Resolves only what the real service can: the server-built layout by key, or a 404. */
-  const layoutOnlyResolve = async (
-    key: string | undefined,
-    _vibe: unknown,
-    base: { templateKey?: string } | undefined,
-    custom: any,
-  ) => {
-    const effective = key || base?.templateKey;
-    if (custom && effective === custom.key) return { template: custom, vibe: {} };
-    throw new NotFoundException('no such template');
-  };
-
-  it('keeps the candidate’s own layout when a session is continued from one that used it', async () => {
-    const layoutTemplate = {
-      key: 'original-layout',
-      name: 'Keep my layout',
-      description: 'Your own layout, rebuilt.',
-      skeleton: '% original layout skeleton',
-      constraints: [],
-      knobs: [],
-    };
-    const defaultResolve = templates.resolve.getMockImplementation();
-    templates.resolve.mockImplementation(layoutOnlyResolve);
-    try {
-      const original = await start('codex', {
-        templateKey: 'original-layout',
-        layoutTemplate,
-      });
-
-      const next = await start('claude-code', {
-        carryFromSessionId: original.id,
-      });
-
-      expect(next.templateKey).toBe('original-layout');
-      expect(store.find((item) => String(item._id) === next.id).layoutTemplate).toEqual(
-        layoutTemplate,
-      );
-      const files = sandbox.provision.mock.calls[1][0].files;
-      expect(files.find((f: any) => f.path === 'TEMPLATE.tex').contents).toContain(
-        '% original layout skeleton',
-      );
-    } finally {
-      templates.resolve.mockImplementation(defaultResolve);
-    }
-  });
-
-  it('flags a turn that leaves the candidate’s own layout filler in place', async () => {
-    const filler = 'Two or three lines, written from CANDIDATE.md.';
-    const layoutTemplate = {
-      key: 'original-layout',
-      name: 'Keep my layout',
-      description: 'Your own layout, rebuilt.',
-      skeleton: '% original layout skeleton',
-      constraints: [],
-      knobs: [],
-      placeholders: [filler],
-    };
-    const unfinished = resumeDoc('unfinished').replace(
-      '\\end{document}',
-      `${filler}\n\\end{document}`,
-    );
-    const defaultResolve = templates.resolve.getMockImplementation();
-    templates.resolve.mockImplementation(layoutOnlyResolve);
-    try {
-      const session = await start('codex', {
-        templateKey: 'original-layout',
-        layoutTemplate,
-      });
-      // Every read returns the unfinished draft, so the repair cannot fix it.
-      sandbox.readFile
-        .mockResolvedValueOnce(unfinished)
-        .mockResolvedValueOnce(unfinished)
-        .mockResolvedValueOnce(unfinished);
-
-      const result = await service.runTurn('u1', session.id, {
-        instruction: 'build it',
-      });
-
-      expect(result.contentWarnings.join(' ')).toContain(filler);
-    } finally {
-      templates.resolve.mockImplementation(defaultResolve);
-    }
-  });
-
   it('tears the sandbox down when the session ends and refuses further turns', async () => {
     const session = await start();
     await service.endSession('u1', session.id);
@@ -1911,5 +1828,337 @@ describe('ResumeHarnessService', () => {
     await expect(
       service.runTurn('someone-else', session.id, { instruction: 'x' }),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  // --------------------------------------------- Word résumé keeping its layout ---
+
+  it('opens an original Word résumé as revision 1 and never resolves a template', async () => {
+    const session = await start('claude-code', { original: WORD_UPLOAD });
+    const id = session.id;
+
+    expect(templates.resolve).not.toHaveBeenCalled();
+    expect(latex.openOriginal).toHaveBeenCalledWith('sbx-1', WORD_UPLOAD);
+    expect(latex.compile).toHaveBeenCalledWith('sbx-1', Buffer.from('DOCX-BASE'));
+    expect(store.find((item) => String(item._id) === id).baseDocxKey).toBe(
+      `resume-harness/u1/${id}/base.docx`,
+    );
+    expect(storage.put).toHaveBeenCalledWith(
+      `resume-harness/u1/${id}/revisions/1.pdf`,
+      Buffer.from('JVBER', 'base64'),
+      { contentType: 'application/pdf' },
+    );
+    expect(storage.put).toHaveBeenCalledWith(
+      `resume-harness/u1/${id}/revisions/1.docx`,
+      Buffer.from('UEsDBA==', 'base64'),
+      { contentType: DOCX_TYPE },
+    );
+    expect(session.keepsOriginalLayout).toBe(true);
+    expect(session.revision).toBe(1);
+    expect(session.latex).toBe(wordSource('original'));
+    expect(session.hasCurrentPdf).toBe(true);
+    expect(session.templateKey).toBeUndefined();
+    expect(session.turns).toEqual([
+      expect.objectContaining({
+        kind: 'restore',
+        instruction: 'Opened your original résumé.',
+        revision: 1,
+        compiled: true,
+        hasPdf: true,
+      }),
+    ]);
+  });
+
+  it('refuses to open a Word original that does not build, and destroys its sandbox', async () => {
+    latex.compile.mockResolvedValueOnce({ ok: false, log: 'bad', pdfBase64: '' });
+
+    await expect(start('claude-code', { original: WORD_UPLOAD })).rejects.toThrow(
+      'We could not open your original résumé. Upload the Word version, or pick a template.',
+    );
+    expect(sandbox.destroy).toHaveBeenCalledWith('sbx-1');
+    expect(storage.put).not.toHaveBeenCalled();
+    expect(storage.delete).not.toHaveBeenCalled();
+    expect(store[0].status).toBe('failed');
+  });
+
+  it('removes every file already stored when saving the opened original fails', async () => {
+    storage.put
+      .mockImplementationOnce(async () => ({}))
+      .mockImplementationOnce(async () => ({}))
+      .mockImplementationOnce(async () => {
+        throw new Error('disk full');
+      });
+
+    await expect(start('claude-code', { original: WORD_UPLOAD })).rejects.toThrow('disk full');
+    expect(storage.delete).toHaveBeenCalledWith('resume-harness/u1/sess-1/base.docx');
+    expect(storage.delete).toHaveBeenCalledWith('resume-harness/u1/sess-1/revisions/1.pdf');
+    expect(sandbox.destroy).toHaveBeenCalledWith('sbx-1');
+  });
+
+  it('writes a Word turn through the build with the base, and stores the PDF and DOCX', async () => {
+    const session = await start('claude-code', { original: WORD_UPLOAD });
+    const id = session.id;
+    sandbox.readFile.mockResolvedValueOnce(wordSource('edited'));
+    latex.compile.mockResolvedValueOnce({
+      ok: true, log: '', pdfBase64: 'JVBER', docxBase64: 'UEsDBA==',
+    });
+
+    const result = await service.runTurn('u1', id, {
+      instruction: 'Shorten the Stripe bullet',
+    });
+
+    expect(sandbox.readFile).toHaveBeenCalledWith('sbx-1', 'resume.txt');
+    expect(latex.compile).toHaveBeenLastCalledWith('sbx-1', Buffer.from('DOCX-BASE'));
+    expect(storage.put).toHaveBeenCalledWith(
+      `resume-harness/u1/${id}/revisions/2.docx`,
+      Buffer.from('UEsDBA==', 'base64'),
+      { contentType: DOCX_TYPE },
+    );
+    expect(result.revision).toBe(2);
+    expect(result.documentChanged).toBe(true);
+    expect(result.hasCurrentPdf).toBe(true);
+    expect(JSON.stringify(sandbox.exec.mock.calls[0])).toContain(
+      'python /opt/jobocate/jobocate_docx.py build',
+    );
+    expect(JSON.stringify(sandbox.exec.mock.calls[0])).not.toContain('latexmk');
+  });
+
+  it('copies the Word base, PDF and DOCX under the new session when it is carried forward', async () => {
+    const original = await start('claude-code', { original: WORD_UPLOAD });
+    const next = await start('codex', { carryFromSessionId: original.id });
+
+    expect(storage.put).toHaveBeenCalledWith(
+      `resume-harness/u1/${next.id}/base.docx`,
+      Buffer.from('DOCX-BASE'),
+      expect.anything(),
+    );
+    expect(storage.put).toHaveBeenCalledWith(
+      `resume-harness/u1/${next.id}/revisions/1.docx`,
+      Buffer.from('DOCX-BUILT'),
+      expect.anything(),
+    );
+    const files = sandbox.provision.mock.calls[1][0].files;
+    expect(files.find((f: any) => f.path === 'resume.txt').contents).toBe(wordSource('original'));
+    expect(files.find((f: any) => f.path === 'base.docx').bytes).toEqual(Buffer.from('DOCX-BASE'));
+    expect(files.some((f: any) => f.path === 'resume.tex')).toBe(false);
+    expect(next.keepsOriginalLayout).toBe(true);
+    expect(templates.resolve).not.toHaveBeenCalled();
+  });
+
+  it('refuses a template or look change on a Word résumé before touching the sandbox', async () => {
+    const session = await start('claude-code', { original: WORD_UPLOAD });
+    sandbox.writeFiles.mockClear();
+
+    await expect(
+      service.selectTemplate('u1', session.id, { templateKey: 'classic-serif' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      service.applyVibe('u1', session.id, { vibe: { accent: 'blue' } }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(sandbox.writeFiles).not.toHaveBeenCalled();
+  });
+
+  it('deletes every Word file of a session, including each revision', async () => {
+    const session = await start('claude-code', { original: WORD_UPLOAD });
+    sandbox.readFile.mockResolvedValueOnce(wordSource('edited'));
+    await service.runTurn('u1', session.id, { instruction: 'Tighten bullet two' });
+
+    await service.deleteSession('u1', session.id);
+
+    const id = session.id;
+    expect(storage.delete.mock.calls.map(([key]: [string]) => key)).toEqual(
+      expect.arrayContaining([
+        `resume-harness/u1/${id}/base.docx`,
+        `resume-harness/u1/${id}/revisions/1.pdf`,
+        `resume-harness/u1/${id}/revisions/1.docx`,
+        `resume-harness/u1/${id}/revisions/2.pdf`,
+        `resume-harness/u1/${id}/revisions/2.docx`,
+      ]),
+    );
+  });
+
+  it('never exposes a storage key in the session the candidate sees', async () => {
+    const session = await start('claude-code', { original: WORD_UPLOAD });
+
+    const view = await service.getSession('u1', session.id);
+
+    expect(view.keepsOriginalLayout).toBe(true);
+    expect(JSON.stringify(view)).not.toContain('resume-harness/');
+    expect(view).not.toHaveProperty('baseDocxKey');
+    for (const turn of view.turns) {
+      expect(turn).not.toHaveProperty('pdfKey');
+      expect(turn).not.toHaveProperty('docxKey');
+    }
+  });
+
+  it('repairs a turn that dropped paragraphs once, and still publishes the PDF', async () => {
+    const session = await start('claude-code', { original: WORD_UPLOAD });
+    sandbox.readFile
+      .mockResolvedValueOnce('p1 (heading): [[1]]Jordan Reyes')
+      .mockResolvedValueOnce(wordSource('edited'));
+
+    const result = await service.runTurn('u1', session.id, {
+      instruction: 'Tighten the summary',
+    });
+
+    expect(sandbox.exec).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(sandbox.exec.mock.calls[1])).toContain(
+      'disappeared although nobody asked to remove them',
+    );
+    expect(result.contentWarnings).toEqual([]);
+    expect(result.hasCurrentPdf).toBe(true);
+    expect(storage.put).toHaveBeenCalledWith(
+      `resume-harness/u1/${session.id}/revisions/2.pdf`,
+      expect.any(Buffer),
+      expect.anything(),
+    );
+  });
+
+  it('withholds the PDF of a Word turn that still carries invented filler', async () => {
+    const session = await start('claude-code', { original: WORD_UPLOAD });
+    const filler = wordSource('edited').replace(
+      'Mentored three engineers',
+      'Mentored < newlycreatedresumecontent >',
+    );
+    sandbox.readFile
+      .mockResolvedValueOnce(filler)
+      .mockResolvedValueOnce(filler)
+      .mockResolvedValueOnce(filler);
+
+    const result = await service.runTurn('u1', session.id, {
+      instruction: 'Mention mentoring',
+    });
+
+    expect(result.contentWarnings.join(' ')).toMatch(/placeholder token/);
+    expect(storage.put.mock.calls.map(([key]: [string]) => key)).not.toContain(
+      `resume-harness/u1/${session.id}/revisions/2.pdf`,
+    );
+    expect(storage.put.mock.calls.map(([key]: [string]) => key)).not.toContain(
+      `resume-harness/u1/${session.id}/revisions/2.docx`,
+    );
+    await expect(service.getDocx('u1', session.id)).resolves.toBeNull();
+  });
+
+  it('restores an earlier Word revision by rewriting its text view and Word file', async () => {
+    const session = await start('claude-code', { original: WORD_UPLOAD });
+    sandbox.readFile.mockResolvedValueOnce(wordSource('edited'));
+    await service.runTurn('u1', session.id, { instruction: 'Tighten bullet two' });
+    sandbox.writeFiles.mockClear();
+
+    const restored = await service.restoreRevision('u1', session.id, 1);
+
+    expect(sandbox.writeFiles).toHaveBeenCalledWith(
+      'sbx-1',
+      expect.arrayContaining([{ path: 'resume.txt', contents: wordSource('original') }]),
+    );
+    expect(sandbox.writeFiles.mock.calls[0][1].map((f: any) => f.path)).not.toContain('TEMPLATE.tex');
+    expect(restored.revision).toBe(3);
+    expect(store.find((item) => String(item._id) === session.id).docxKey).toBe(
+      `resume-harness/u1/${session.id}/revisions/1.docx`,
+    );
+  });
+
+  it('serves the built Word file to its owner only, and never for a LaTeX session', async () => {
+    const session = await start('claude-code', { original: WORD_UPLOAD });
+
+    await expect(service.getDocx('u1', session.id)).resolves.toBe(
+      Buffer.from('DOCX-BUILT').toString('base64'),
+    );
+    await expect(service.getDocx('someone-else', session.id)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+
+    const latexSession = await start('claude-code');
+    await expect(service.getDocx('u1', latexSession.id)).resolves.toBeNull();
+  });
+
+  it('puts the Word text back and reports the loss when repair keeps dropping paragraphs', async () => {
+    const session = await start('claude-code', { original: WORD_UPLOAD });
+    const truncated = 'p1 (heading): [[1]]Jordan Reyes';
+    sandbox.readFile
+      .mockResolvedValueOnce(truncated)
+      .mockResolvedValueOnce(truncated)
+      .mockResolvedValueOnce(truncated);
+
+    const result = await service.runTurn('u1', session.id, {
+      instruction: 'Tighten the summary',
+    });
+
+    expect(sandbox.writeFiles).toHaveBeenLastCalledWith('sbx-1', [
+      { path: 'resume.txt', contents: wordSource('original') },
+    ]);
+    expect(result.documentChanged).toBe(false);
+    expect(result.revision).toBe(1);
+    expect(result.summary).toMatch(/some of your lines would have been lost/);
+  });
+
+  it('does not publish a Word turn whose only change is the bracketed kind note', async () => {
+    const session = await start('claude-code', { original: WORD_UPLOAD });
+    sandbox.readFile.mockResolvedValueOnce(
+      wordSource('original').replace('p2 (line)', 'p2 (bullet)'),
+    );
+
+    const result = await service.runTurn('u1', session.id, {
+      instruction: 'Make the title a bullet',
+    });
+
+    expect(sandbox.writeFiles).toHaveBeenLastCalledWith('sbx-1', [
+      { path: 'resume.txt', contents: wordSource('original') },
+    ]);
+    expect(result.documentChanged).toBe(false);
+    expect(result.revision).toBe(1);
+    expect(result.summary).toMatch(/could not apply that request/);
+  });
+
+  it('judges a carried Word résumé against its original text, not the latest draft', async () => {
+    const filler = (marker: string) =>
+      wordSource(marker).replace(
+        'Mentored three engineers',
+        'Mentored < newlycreatedresumecontent >',
+      );
+    const original = await start('claude-code', { original: WORD_UPLOAD });
+    sandbox.readFile
+      .mockResolvedValueOnce(filler('first'))
+      .mockResolvedValueOnce(filler('first'))
+      .mockResolvedValueOnce(filler('first'));
+    await service.runTurn('u1', original.id, { instruction: 'Mention mentoring' });
+
+    const next = await start('codex', { carryFromSessionId: original.id });
+    sandbox.readFile
+      .mockResolvedValueOnce(filler('again'))
+      .mockResolvedValueOnce(filler('again'))
+      .mockResolvedValueOnce(filler('again'));
+    const result = await service.runTurn('u1', next.id, {
+      instruction: 'Tighten bullet two',
+    });
+
+    expect(result.contentWarnings.join(' ')).toMatch(/placeholder token/);
+  });
+
+  it('checks for a cancel before retrying a busy budget, so no paid turn starts after cancel', async () => {
+    (service as any).operations = {
+      checkpoint: jest.fn(() => {
+        throw new Error('cancelled');
+      }),
+      onCancelled: jest.fn(),
+    };
+    aiBudget.withCandidateLease.mockRejectedValueOnce(
+      Object.assign(new Error('busy'), { code: 'AI_BUDGET_OPERATION_IN_PROGRESS' }),
+    );
+    const run = jest.fn(async () => ({}) as any);
+
+    await expect(
+      (service as any).withBudgetedResult('u1', 'resume_agent_turn', { sessionId: 'sess-1' }, run),
+    ).rejects.toThrow('cancelled');
+    expect(aiBudget.withCandidateLease).toHaveBeenCalledTimes(1);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('does not retry a budget error that is not a busy account', async () => {
+    aiBudget.withCandidateLease.mockRejectedValueOnce(new Error('boom'));
+
+    await expect(
+      (service as any).withBudgetedResult('u1', 'resume_agent_turn', { sessionId: 'sess-1' }, jest.fn()),
+    ).rejects.toThrow('boom');
+    expect(aiBudget.withCandidateLease).toHaveBeenCalledTimes(1);
   });
 });

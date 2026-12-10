@@ -108,6 +108,17 @@ const GENERIC_FILLER: { pattern: RegExp; describe: (m: string) => string }[] = [
   },
 ];
 
+/** Every hit of each generic filler pattern in `text`, with the reason it is filler. */
+export function findFiller(text: string): { match: string; message: string; pattern: number }[] {
+  const found: { match: string; message: string; pattern: number }[] = [];
+  GENERIC_FILLER.forEach(({ pattern, describe }, index) => {
+    for (const hit of text.matchAll(pattern)) {
+      found.push({ match: hit[0], message: describe(hit[0]), pattern: index });
+    }
+  });
+  return found;
+}
+
 /** Body text between \begin{document} and \end{document}, commands stripped. */
 function prose(latex: string): string {
   const body = /\\begin\{document\}([\s\S]*?)\\end\{document\}/.exec(latex);
@@ -157,9 +168,12 @@ export function findContentProblems(input: ContentGuardInput): string[] {
   }
 
   // 2. Filler the model invented. A template list cannot anticipate this.
-  for (const { pattern, describe } of GENERIC_FILLER) {
-    const found = latex.match(new RegExp(pattern.source, pattern.flags));
-    if (found?.length) problems.push(describe(found[0]));
+  //    One message per pattern, however many times it appears.
+  const reported = new Set<number>();
+  for (const hit of findFiller(latex)) {
+    if (reported.has(hit.pattern)) continue;
+    reported.add(hit.pattern);
+    problems.push(hit.message);
   }
 
   const words = prose(latex);

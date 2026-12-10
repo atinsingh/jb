@@ -299,3 +299,56 @@ describe('ContextFilesService — template condition', () => {
     expect(agents).not.toContain('TEMPLATE.tex');
   });
 });
+
+/**
+ * A Word session edits a text view of the candidate's own file. The rules say so
+ * plainly, and never mention the LaTeX build or a template.
+ */
+describe('ContextFilesService — Word layout', () => {
+  const service = new ContextFilesService();
+  const input = {
+    workdir: '/workspace',
+    texPath: 'resume.txt',
+    pdfPath: 'build/resume.pdf',
+    buildCommand: 'python /opt/jobocate/jobocate_docx.py build',
+    candidateMarkdown: '# Candidate facts\n\n- Name: Jordan Reyes\n',
+    word: true,
+  };
+
+  it('writes the Word rules to AGENTS.md and no template skeleton', () => {
+    const files = service.filesFor('claude-code', {
+      ...input,
+      template: { key: 'classic-serif', name: 'Classic Serif', skeleton: '% skeleton', constraints: [], look: [] },
+    });
+    expect(files.map((f) => f.path).sort()).toEqual(['AGENTS.md', 'CANDIDATE.md', 'CLAUDE.md']);
+
+    const agents = files.find((f) => f.path === 'AGENTS.md')!.contents;
+    expect(agents).toContain('resume.txt');
+    expect(agents).toContain(input.buildCommand);
+    expect(agents).toMatch(/base\.docx.*never edit/is);
+    expect(agents).toMatch(/never write scripts that modify the word file/i);
+    expect(agents).toMatch(/keep the `pN` numbers/i);
+    expect(agents).toMatch(/new like p\d+:.*same kind/is);
+    expect(agents).toMatch(/plain text only/i);
+    expect(agents).toMatch(/never name workspace files/i);
+    expect(agents).not.toMatch(/latexmk|TEMPLATE\.tex|\\documentclass/);
+  });
+
+  it('says the bracketed kind note does nothing and that layout cannot be changed here', () => {
+    const agents = service.filesFor('claude-code', input).find((f) => f.path === 'AGENTS.md')!.contents;
+    expect(agents).toMatch(/only describes the line.*changing it does nothing/is);
+    expect(agents).toMatch(/tables, columns, fonts and page layout cannot be changed here/i);
+    expect(agents).toMatch(/say so to the candidate/i);
+    expect(agents).toMatch(/removal or a title change the candidate asks for in chat is allowed/i);
+  });
+
+  it('keeps the Word rules free of duplicated lines between AGENTS.md and CLAUDE.md', () => {
+    const files = service.filesFor('claude-code', input);
+    const agents = files.find((f) => f.path === 'AGENTS.md')!.contents;
+    const claude = files.find((f) => f.path === 'CLAUDE.md')!.contents;
+    const meaningful = (s: string) =>
+      s.split('\n').map((l) => l.trim()).filter((l) => l.length > 24 && !l.startsWith('#'));
+    const claudeLines = new Set(meaningful(claude));
+    expect(meaningful(agents).filter((l) => claudeLines.has(l))).toEqual([]);
+  });
+});

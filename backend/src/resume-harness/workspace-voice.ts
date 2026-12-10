@@ -11,6 +11,11 @@ const WORKSPACE_FILES: Array<[RegExp, string]> = [
   [/CLAUDE\.md/g, 'the instructions'],
   [/RESUME\.txt/g, 'the résumé'],
   [/JOB\.txt/g, 'the job description'],
+  [/build\/resume\.docx/g, 'the résumé'],
+  [/build\/resume\.pdf/g, 'the résumé'],
+  [/resume\.txt/g, 'the résumé'],
+  [/resume\.tex/g, 'the résumé'],
+  [/base\.docx/g, 'the résumé'],
 ];
 
 /** Shared line for compare, generate, and employer review prompts. */

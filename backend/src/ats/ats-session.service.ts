@@ -9,6 +9,7 @@ import { ResumeHarnessSession, ResumeHarnessSessionDocument } from '../resume-ha
 import { AtsSession, AtsSessionDocument } from './schemas/ats-session.schema';
 import { ResumeMatcherAdapter } from './resume-matcher.adapter';
 import { ModelAliasService } from '../resume-harness/model-alias.service';
+import { docxPlainText } from '../resume-harness/latex/docx-source';
 
 export interface StartAtsSessionInput {
   resumeSessionId: string;
@@ -139,6 +140,12 @@ export class AtsSessionService {
   }
 
   private latexFor(resume: ResumeHarnessSessionDocument, revision: number): string {
+    const latex = this.revisionLatex(resume, revision);
+    // A Word session's text is a numbered edit view; the scorer needs the plain text.
+    return resume.baseDocxKey ? docxPlainText(latex) : latex;
+  }
+
+  private revisionLatex(resume: ResumeHarnessSessionDocument, revision: number): string {
     if (resume.revision === revision) return resume.latex;
     const turn = resume.turns?.find((candidate) => candidate.revision === revision);
     if (!turn?.latex) throw new NotFoundException('Résumé revision not found');

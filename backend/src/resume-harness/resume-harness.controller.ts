@@ -142,6 +142,13 @@ export class ResumeHarnessController {
     return { pdfBase64 };
   }
 
+  @Get('sessions/:id/docx')
+  @ApiOperation({ summary: 'Word file for the current revision of a résumé that keeps its layout (base64)' })
+  async docx(@Request() req, @Param('id') id: string) {
+    const docxBase64 = await this.service.getDocx(this.userId(req), id);
+    return { docxBase64 };
+  }
+
   @Post('sessions/:id/turns')
   @ApiOperation({
     summary: 'Create or update the resume — one instruction, one revision',

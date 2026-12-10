@@ -51,4 +51,24 @@ describe('compare correction', () => {
     expect(instruction).not.toContain('Skip me');
     expect(instruction).not.toContain('profile');
   });
+
+  it('asks a Word session to edit the existing résumé in place and never rebuild it (JOB-170)', () => {
+    const instruction = correctionInstruction([{ quote: 'Built APIs.', message: 'Vague', fix: 'Name the billing system.' }], true);
+
+    expect(instruction).toContain('existing résumé');
+    expect(instruction).toContain('Change only the lines each fix concerns');
+    expect(instruction).toContain('leave everything else as it is');
+    expect(instruction).toContain('Name the billing system.');
+    expect(instruction).not.toContain('selected template');
+    expect(instruction).not.toContain('leave that claim out');
+  });
+
+  it('keeps every line, skips layout fixes, and never changes names, titles or dates in a Word session', () => {
+    const instruction = correctionInstruction([{ quote: 'Built APIs.', message: 'Long', fix: 'Condense the summary.' }], true);
+
+    expect(instruction).toMatch(/do not remove a line, bullet or section/i);
+    expect(instruction).toMatch(/skip any fix about layout, such as tables, columns, fonts/i);
+    expect(instruction).toMatch(/never change employer names, job titles, dates, degrees or contact details/i);
+    expect(instruction).toMatch(/in your reply, name each skipped fix in one short sentence/i);
+  });
 });
