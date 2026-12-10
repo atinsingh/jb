@@ -23,9 +23,8 @@
 
 model_list:
   # ----------------------------------------------------------- anthropic ---
-  # Haiku 5.5 medium is the generation and compare default. The alias stays
-  # anthropic/… so Claude Code is the harness. This row calls the Anthropic
-  # API. Haiku 4.5 and Sonnet 4.6 stay on Bedrock IAM below.
+  # Haiku 5.5 medium is not offered: this row calls the Anthropic API, which
+  # rejects our key (401). Sonnet 4.6 low, on Bedrock IAM below, is the default.
   - model_name: anthropic/claude-haiku-5-5/medium
     # Published floor. Medium can bill above it. Measured spend is authoritative.
     model_info:

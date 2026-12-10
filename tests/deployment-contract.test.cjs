@@ -93,8 +93,7 @@ test('production deployment defaults to apex jobocate.com with same-origin API r
       'RESUME_SANDBOX_DRIVER=agent-platform',
       'AGENT_PLATFORM_URL=https://agents.example.test',
       'AGENT_PLATFORM_API_KEY=agent-secret',
-      'DEFAULT_AUTOMATIC_MODEL_ALIAS=anthropic/claude-haiku-5-5/medium',
-      'ANTHROPIC_API_KEY=replace-me',
+      'DEFAULT_AUTOMATIC_MODEL_ALIAS=anthropic/claude-sonnet-4-6/low',
       'CANDIDATE_ATS_MAX_REVIEW_TURNS=3',
       'STORAGE_DRIVER=s3',
       'S3_BUCKET=jobocate',
@@ -245,6 +244,12 @@ test('backend production template uses the Supabase S3 bucket', () => {
   ]) {
     assert.match(text, new RegExp(`^${key}=.+$`, 'm'));
   }
+});
+
+test('AI deploy does not need the Anthropic key, because no offered model uses it', () => {
+  const script = readFileSync(join(root, 'scripts/deploy-ai-production.cjs'), 'utf8');
+  assert.match(script, /\.\.\.\(values\.ANTHROPIC_API_KEY\?\['ANTHROPIC_API_KEY'\]:\[\]\)/);
+  assert.doesNotMatch(readFileSync(join(root, '.env.production.example'), 'utf8'), /^ANTHROPIC_API_KEY=/m);
 });
 
 test('AI manifest pre-pulls the pinned sandbox image on every node outside the sandbox quota (JOB-161)', () => {

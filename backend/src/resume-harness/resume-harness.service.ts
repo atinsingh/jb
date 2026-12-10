@@ -49,6 +49,7 @@ import {
   droppedLines,
   sameDocxWords,
 } from './latex/docx-source';
+import { isOfferedHarnessAlias } from './offered-alias';
 import { hideWorkspaceFiles, WORKSPACE_VOICE_RULE } from './workspace-voice';
 import {
   HarnessActivity,
@@ -669,6 +670,7 @@ export class ResumeHarnessService {
       );
     }
     this.assertRunnable(session);
+    this.assertModelOffered(session);
 
     await this.claimActiveSandbox(session);
 
@@ -842,6 +844,7 @@ export class ResumeHarnessService {
       );
     }
     this.assertRunnable(session);
+    this.assertModelOffered(session);
     await this.claimActiveSandbox(session);
 
     const before = {
@@ -2336,6 +2339,15 @@ export class ResumeHarnessService {
       sessionId: String((session as any)._id),
       runId,
     };
+  }
+
+  /** A session keeps the model it started on, so a retired one cannot take another turn. */
+  private assertModelOffered(session: ResumeHarnessSessionDocument): void {
+    if (!isOfferedHarnessAlias(session.alias, session.model)) {
+      throw new ConflictException(
+        'The model this session started with is no longer available. End the session, then choose Continue from here.',
+      );
+    }
   }
 
   /** A session can only be worked on while it is live and has its sandbox. */

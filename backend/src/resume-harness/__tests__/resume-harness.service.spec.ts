@@ -1102,6 +1102,20 @@ describe('ResumeHarnessService', () => {
     expect(store[0].alias).toBe(ALIAS.alias);
   });
 
+  it('refuses turns and look changes on a live session whose model is no longer offered', async () => {
+    const session = await start();
+    Object.assign(store[0], { alias: 'anthropic/claude-haiku-5-5/medium', model: 'claude-haiku-5-5' });
+    sandbox.exec.mockClear();
+
+    for (const attempt of [
+      () => service.runTurn('u1', session.id, { instruction: 'make it punchier' }),
+      () => service.selectTemplate('u1', session.id, { templateKey: 'modern-sans' }),
+    ]) {
+      await expect(attempt()).rejects.toThrow(/End the session, then choose Continue from here/);
+    }
+    expect(sandbox.exec).not.toHaveBeenCalled();
+  });
+
   it('rejects an attempt to change harness on a live session', async () => {
     const session = await start('claude-code');
 

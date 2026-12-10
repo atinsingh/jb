@@ -296,6 +296,21 @@ describe('ModelAliasService', () => {
     expect(resolved.alias).toBe(PRO_ALIAS.alias);
   });
 
+  it('does not offer a leftover Haiku 5.5 row, whose API key is rejected', async () => {
+    const haiku = {
+      ...PRO_ALIAS,
+      alias: 'anthropic/claude-haiku-5-5/medium',
+      model: 'claude-haiku-5-5',
+      effort: 'medium',
+      rank: 1,
+    };
+    signedInAs('PRO');
+    aliasModel.find.mockReturnValue(findReturning([haiku, PRO_ALIAS]));
+
+    const allowed = await service.listForUser('u1');
+    expect(allowed.map((a) => a.alias)).toEqual([PRO_ALIAS.alias]);
+  });
+
   it('offers seeded Claude aliases, including Bedrock-backed rows', async () => {
     const claude = {
       alias: 'anthropic/claude-sonnet-4-5/high',

@@ -94,14 +94,26 @@ describe('harness alias catalogue', () => {
       true,
     );
     expect(seededAliases.filter((alias) => alias.startsWith('anthropic/claude-'))).toEqual([
-      'anthropic/claude-haiku-5-5/medium',
       'anthropic/claude-haiku-4-5/low',
       'anthropic/claude-sonnet-4-6/low',
       'anthropic/claude-sonnet-4-6/high',
     ]);
   });
 
-  it('serves Haiku 5.5 medium from the Anthropic API key, not Bedrock', () => {
+  it('defaults to Sonnet 4.6 low in the picker and in both env examples', () => {
+    const ranks = [...SEED.matchAll(/alias:\s*'([^']+)'[\s\S]*?rank:\s*(\d+)/g)]
+      .map(([, alias, rank]) => ({ alias, rank: Number(rank) }))
+      .sort((a, b) => a.rank - b.rank);
+    expect(ranks[0].alias).toBe('anthropic/claude-sonnet-4-6/low');
+    expect(ranks[1].rank).toBeGreaterThan(ranks[0].rank);
+    for (const file of ['.env.example', '.env.production.example']) {
+      expect(readFileSync(join(REPO, file), 'utf8')).toMatch(
+        /^DEFAULT_AUTOMATIC_MODEL_ALIAS=anthropic\/claude-sonnet-4-6\/low\r?$/m,
+      );
+    }
+  });
+
+  it('keeps Haiku 5.5 medium on the Anthropic API key but does not offer it', () => {
     const blocks = [
       ...CONFIG.matchAll(
         /- model_name:\s*(anthropic\/claude-haiku-5-5\/medium)\r?\n([\s\S]*?)(?=\r?\n  - model_name:|\r?\nlitellm_settings:)/g,
@@ -115,13 +127,7 @@ describe('harness alias catalogue', () => {
     expect(body).not.toMatch(/thinking:/);
     expect(body).not.toMatch(/aws_access_key_id/);
     expect(body).not.toMatch(/aws_secret_access_key/);
-    const haiku = SEED.match(
-      /alias:\s*'anthropic\/claude-haiku-5-5\/medium'([\s\S]*?)\r?\n  \},/,
-    );
-    expect(haiku?.[1]).toMatch(/model:\s*'claude-haiku-5-5'/);
-    expect(haiku?.[1]).toMatch(/effort:\s*'medium'/);
-    expect(haiku?.[1]).toMatch(/defaultForTiers:\s*\[\]/);
-    expect(haiku?.[1]).toMatch(/rank:\s*10/);
+    expect(seededAliases).not.toContain('anthropic/claude-haiku-5-5/medium');
   });
 
   it('clears stale Sonnet tier defaults when the catalogue is re-seeded', () => {

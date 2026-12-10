@@ -1690,6 +1690,53 @@ test.describe("résumé session history", () => {
     await expect(generated).toHaveCount(0);
   });
 
+  test("continues a session whose model is no longer offered on the default model", async ({ page }) => {
+    await stubHarnessApi(page);
+    // The session loads last, so nothing but the screen's own check can replace its model.
+    await page.route(`**/api/resume-harness/sessions/${SESSION.id}`, async (route: Route) => {
+      await optionsLoaded;
+      await page.waitForTimeout(500);
+      await route.fulfill({
+        json: { ...SESSION, model: "claude-haiku-5-5", effort: "medium", status: "ended" },
+      });
+    });
+    const optionsLoaded = page.waitForResponse("**/api/resume-harness/options");
+    await page.goto(`/app/resume?session=${SESSION.id}`, { waitUntil: "domcontentloaded" });
+    const continuing = page.waitForRequest(
+      (request) => request.method() === "POST" && request.url().endsWith("/resume-harness/sessions"),
+    );
+    await page.getByRole("button", { name: "Continue from here" }).click();
+    expect((await continuing).postDataJSON()).toMatchObject({
+      model: OPTIONS.models[0].model,
+      effort: OPTIONS.models[0].efforts[0],
+      carryFromSessionId: SESSION.id,
+    });
+  });
+
+  test("needs the model list to continue, offers a retry, and keeps the session's own model", async ({ page, guards }) => {
+    guards.allowFailures(/\/api\/resume-harness\/options$/);
+    guards.allowConsoleErrors();
+    await stubHarnessApi(page);
+    let up = false;
+    await page.route("**/api/resume-harness/options", (route: Route) =>
+      up ? route.fulfill({ json: OPTIONS }) : route.fulfill({ status: 503, json: { message: "Models unavailable" } }),
+    );
+    await page.route(`**/api/resume-harness/sessions/${SESSION.id}`, (route: Route) =>
+      route.fulfill({ json: { ...SESSION, model: "gpt-5.6-luna", effort: "medium", status: "ended" } }),
+    );
+    await page.goto(`/app/resume?session=${SESSION.id}`, { waitUntil: "domcontentloaded" });
+    const proceed = page.getByRole("button", { name: "Continue from here" });
+    await expect(page.getByText("Models unavailable")).toBeVisible();
+    await expect(proceed).toBeDisabled();
+    up = true;
+    await page.getByRole("button", { name: "Try again" }).click();
+    const continuing = page.waitForRequest(
+      (request) => request.method() === "POST" && request.url().endsWith("/resume-harness/sessions"),
+    );
+    await proceed.click();
+    expect((await continuing).postDataJSON()).toMatchObject({ model: "gpt-5.6-luna", effort: "medium" });
+  });
+
   test("reopens a persisted PDF, restores in place, and continues from it", async ({
     page,
   }) => {

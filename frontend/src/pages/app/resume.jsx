@@ -150,8 +150,12 @@ export default function AppResume() {
   const [templateKey, setTemplateKey] = useState("");
   const [vibe, setVibe] = useState({});
 
-  const [selectedModel, setSelectedModel] = useState("");
-  const [effort, setEffort] = useState("");
+  const [pickedModel, setSelectedModel] = useState("");
+  const [pickedEffort, setEffort] = useState("");
+  // Nothing picked yet, or a reopened session names a model or effort no longer offered: use the default.
+  const offered = options?.models?.find((item) => item.model === pickedModel) || options?.models?.[0];
+  const selectedModel = offered?.model || pickedModel;
+  const effort = !offered || offered.efforts?.includes(pickedEffort) ? pickedEffort : offered.efforts?.[0] || "";
   const [targetRole, setTargetRole] = useState("");
   const [jobDescription, setJobDescription] = useState("");
   const [jobUrl, setJobUrl] = useState("");
@@ -258,10 +262,6 @@ export default function AppResume() {
       const res = await getHarnessOptions();
       const models = res?.models || [];
       setOptions({ ...res, models });
-      if (models.length) {
-        setSelectedModel(models[0].model);
-        setEffort(models[0].efforts?.[0] || "");
-      }
     } catch (e) {
       setOptionsError(e);
     }
@@ -1005,6 +1005,9 @@ export default function AppResume() {
               downloadDocx,
               end,
               start,
+              options,
+              optionsError,
+              loadOptions,
               templates,
               applyLook,
               revertLook,
@@ -1643,12 +1646,13 @@ function Workspace(p) {
             text="This editing session has ended. Your document, PDFs and revisions are saved."
           />
           <button
-            disabled={p.busy}
+            disabled={p.busy || !p.options?.models?.length}
             onClick={() => p.start(session.id)}
             style={primaryBtn}
           >
             Continue from here
           </button>
+          {p.optionsError && <ErrorState error={p.optionsError} onRetry={p.loadOptions} />}
         </div>
       )}
       {p.error && (

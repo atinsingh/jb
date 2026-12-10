@@ -3,11 +3,11 @@
  *
  * Mongo can lag the seed: a row stays `isActive` until someone re-runs
  * `harness:seed-aliases`. Anything here is a model this account cannot actually
- * drive through a harness (no tools, 403/404, or empty writes).
+ * drive through a harness (no tools, a rejected key, 403/404, or empty writes).
  */
 export function isOfferedHarnessAlias(alias: string, model = ''): boolean {
   const hay = `${alias} ${model}`;
-  if (/llama/i.test(hay)) return false;
+  if (/llama|claude-haiku-5-5/i.test(hay)) return false;
 
   return true;
 }

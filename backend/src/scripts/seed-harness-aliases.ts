@@ -98,19 +98,9 @@ const ALIASES = [
   // leftover rows below.
 
   // --- Anthropic (Claude Code harness) ---
-  // Haiku 5.5 medium is the picker default (lowest rank) and the no-picker
-  // compare alias via DEFAULT_AUTOMATIC_MODEL_ALIAS. LiteLLM calls the
-  // Anthropic API for this row. Haiku 4.5 and Sonnet stay on Bedrock IAM.
-  {
-    alias: 'anthropic/claude-haiku-5-5/medium',
-    provider: 'anthropic',
-    model: 'claude-haiku-5-5',
-    effort: 'medium',
-    label: 'Haiku 5.5 · balanced',
-    tiers: ['FREE', 'PRO'],
-    defaultForTiers: [],
-    rank: 10,
-  },
+  // Sonnet 4.6 low is the picker default (lowest rank) and the no-picker alias
+  // via DEFAULT_AUTOMATIC_MODEL_ALIAS. All rows here use Bedrock IAM. Haiku 5.5
+  // is not offered: it needs ANTHROPIC_API_KEY, which Anthropic rejects (401).
   {
     alias: 'anthropic/claude-haiku-4-5/low',
     provider: 'anthropic',
@@ -130,7 +120,7 @@ const ALIASES = [
     modelLabel: 'claude-sonnet-4-6',
     tiers: ['FREE', 'PRO'],
     defaultForTiers: [],
-    rank: 19,
+    rank: 10,
   },
   {
     alias: 'anthropic/claude-sonnet-4-6/high',
