@@ -98,6 +98,23 @@ services:
       - jobocate-network
     command: npm run dev
 
+  # Self-hosted LiveKit (open source WebRTC server) for concierge video calls.
+  # --dev uses the fixed dev key pair devkey/secret (LIVEKIT_API_KEY/SECRET in
+  # .env.example). 7880 is the signalling port the browser opens (LIVEKIT_URL),
+  # 7881 is ICE over TCP, 7882/udp carries the media. --node-ip makes the server
+  # advertise the host loopback so browsers on this machine reach the media port.
+  livekit:
+    image: livekit/livekit-server:v1.13
+    container_name: jobocate-livekit
+    restart: unless-stopped
+    command: --dev --bind 0.0.0.0 --node-ip 127.0.0.1
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+    networks:
+      - jobocate-network
+
   # Durable LiteLLM control-plane state: virtual keys, monthly budgets, and
   # spend logs. It is intentionally network-only; host apps should use their
   # own explicit LITELLM_DATABASE_URL from .env.local when run outside Compose.

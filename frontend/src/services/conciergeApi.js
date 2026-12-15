@@ -95,24 +95,9 @@ export const conciergeDurationPrice = (hourlyRate, minutes) => (Number(hourlyRat
 
 export const conciergeCad = (amount) => (Number.isInteger(Number(amount)) ? String(Number(amount)) : Number(amount).toFixed(2));
 
-export const conciergeDurationLinkOk = (url) => {
-  const raw = String(url || '').trim();
-  if (/["'<>\u0000-\u001F\u007F]/.test(raw)) return false;
-  try {
-    const host = new URL(raw).hostname.toLowerCase().replace(/^www\./, '');
-    return ['calendly.com', 'meet.google.com', 'calendar.google.com', 'calendar.app.google'].includes(host);
-  } catch {
-    return false;
-  }
-};
-
 export const getConciergeCoaches = () => apiCall('/api/billing/concierge/coaches');
 
 export const getConciergeCoach = (id) => apiCall(`/api/billing/concierge/coaches/${encodeURIComponent(id)}`);
-
-export const isCalendly = (url) => {
-  try { return new URL(url).hostname.replace(/^www\./, '') === 'calendly.com'; } catch { return false; }
-};
 
 export const initials = (text = '') => {
   const parts = String(text).trim().split(/\s+/).filter(Boolean);
@@ -121,28 +106,34 @@ export const initials = (text = '') => {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 };
 
-export const buyConciergeHours = (employerId, minutes) => apiCall('/api/billing/concierge/checkout', {
+export const buyConciergeHours = (employerId, minutes, startsAt) => apiCall('/api/billing/concierge/checkout', {
   method: 'POST',
-  body: JSON.stringify({ employerId, minutes }),
+  body: JSON.stringify({ employerId, minutes, startsAt }),
 });
 
 export const getMyConciergeBookings = () => apiCall('/api/billing/concierge/bookings');
-
-export const markConciergeBookingScheduled = (id) => apiCall(`/api/billing/concierge/bookings/${id}/scheduled`, { method: 'POST' });
 
 export const cancelConciergeBooking = (id) => apiCall(`/api/billing/concierge/bookings/${id}/cancel`, { method: 'POST' });
 
 export const reportConciergeMissed = (id) => apiCall(`/api/billing/concierge/bookings/${id}/missed`, { method: 'POST' });
 
-export const conciergeBookUrl = (url, bookingId) => {
-  try {
-    const next = new URL(url);
-    if (next.hostname.replace(/^www\./, '') === 'calendly.com') next.searchParams.set('utm_content', bookingId);
-    return next.toString();
-  } catch {
-    return url;
-  }
-};
+// GET /api/billing/concierge/coaches/:id/slots -> { slots: ISO UTC starts[], timezone }
+export const getConciergeSlots = (coachId, minutes, from, to) => apiCall(
+  `/api/billing/concierge/coaches/${encodeURIComponent(coachId)}/slots?minutes=${minutes}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+);
+
+export const rescheduleConciergeBooking = (id, startsAt) => apiCall(`/api/billing/concierge/bookings/${id}/reschedule`, {
+  method: 'POST',
+  body: JSON.stringify({ startsAt }),
+});
+
+// GET /api/billing/concierge/bookings/:id/slots -> { slots: ISO UTC starts[], timezone }; open times for moving this booking
+export const getConciergeBookingSlots = (id, from, to) => apiCall(
+  `/api/billing/concierge/bookings/${encodeURIComponent(id)}/slots?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+);
+
+// POST /api/billing/concierge/bookings/:id/call -> { url, token, room }
+export const getConciergeCallAccess = (id) => apiCall(`/api/billing/concierge/bookings/${id}/call`, { method: 'POST' });
 
 export const getConciergeMessages = (withId) => apiCall(`/api/billing/concierge/messages?with=${encodeURIComponent(withId)}`);
 

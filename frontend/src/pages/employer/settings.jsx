@@ -8,7 +8,8 @@ import { LoadingState, ErrorState, InlineError } from '@/components/employer/Emp
 import { AppShell } from '@/components/app/AppTopNav';
 import styles from '@/components/employer/EmployerWorkspace.module.css';
 import { employerProfileApi, employerBillingApi } from '@/services/employerApi';
-import { CONCIERGE_DURATION_MINUTES, conciergeCad, conciergeDurationLabel, conciergeDurationLinkOk, conciergeDurationPrice } from '@/services/conciergeApi';
+import { conciergeCad, conciergeDurationLabel } from '@/services/conciergeApi';
+import ConciergeScheduleEditor from '@/components/employer/ConciergeScheduleEditor';
 import { uploadProfilePicture, removeProfilePicture } from '@/services/settingsApi';
 
 const fields = [['name', 'Full name', 'text'], ['phone', 'Phone', 'tel'], ['location', 'Location', 'text']];
@@ -16,18 +17,8 @@ const splitList = (text) => text.split(',').map((item) => item.trim()).filter(Bo
 const browserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const TIMEZONES = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : ['UTC'];
 const timezoneOptions = (current) => (current && !TIMEZONES.includes(current) ? [current, ...TIMEZONES] : TIMEZONES);
-const isCalendly = (url) => {
-  try { return new URL(url).hostname.replace(/^www\./, '') === 'calendly.com'; } catch { return false; }
-};
-const calendlyReturnUrl = (coachId, minutes) => {
-  const url = new URL('/app/concierge', window.location.origin);
-  url.searchParams.set('scheduled', '1');
-  url.searchParams.set('coach', coachId);
-  url.searchParams.set('minutes', String(minutes));
-  return url.toString();
-};
-const emptyDraft = { minutes: 30, url: '' };
-const emptyConcierge = { published: false, headline: '', bio: '', specialties: '', yearsExperience: '', hourlyRate: '', languages: '', timezone: '', durations: [] };
+const SESSION_LENGTHS = [15, 30, 45, 60, 90, 120];
+const emptyConcierge = { published: false, headline: '', bio: '', specialties: '', yearsExperience: '', hourlyRate: '', languages: '', timezone: '', durations: [], weeklyHours: [], dateOverrides: [] };
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 const photoProblem = (file) => {
@@ -57,8 +48,6 @@ export default function EmployerSettings() {
   const [cycle, setCycle] = useState('monthly');
   const [choosing, setChoosing] = useState(null);
   const [concierge, setConcierge] = useState(emptyConcierge);
-  const [draft, setDraft] = useState(emptyDraft);
-  const [editing, setEditing] = useState(null);
   const [conciergeSaved, setConciergeSaved] = useState(false);
   const [conciergeSaving, setConciergeSaving] = useState(false);
   const [conciergeError, setConciergeError] = useState(null);
@@ -93,7 +82,9 @@ export default function EmployerSettings() {
         hourlyRate: current.hourlyRate ?? '',
         languages: (current.languages || []).join(', '),
         timezone: current.timezone || browserTimezone(),
-        durations: (current.durations || []).map((row) => ({ minutes: Number(row.minutes), url: row.url || '' })),
+        durations: (current.durations || []).map((row) => Number(typeof row === 'object' && row !== null ? row.minutes : row)),
+        weeklyHours: (current.weeklyHours || []).map(({ day, start, end }) => ({ day, start, end })),
+        dateOverrides: (current.dateOverrides || []).map(({ date, windows }) => ({ date, windows: (windows || []).map(({ start, end }) => ({ start, end })) })),
       });
     } catch (err) { setError(err); }
   };
@@ -148,31 +139,9 @@ export default function EmployerSettings() {
     setConciergeSaved(false);
     setConcierge((previous) => ({ ...previous, [key]: event.target.type === 'checkbox' ? event.target.checked : event.target.value }));
   };
-  const usedMinutes = (rows, except) => new Set(rows.filter((_, index) => index !== except).map((row) => Number(row.minutes)));
-  const nextMinutes = (rows) => CONCIERGE_DURATION_MINUTES.find((minutes) => !usedMinutes(rows).has(minutes)) || 30;
-  const addDuration = () => {
-    if (!conciergeDurationLinkOk(draft.url) || usedMinutes(concierge.durations).has(Number(draft.minutes))) return;
+  const toggleDuration = (minutes) => {
     setConciergeSaved(false);
-    setEditing(null);
-    setConcierge((previous) => ({ ...previous, durations: [...previous.durations, { minutes: Number(draft.minutes), url: draft.url.trim() }] }));
-    setDraft({ minutes: nextMinutes([...concierge.durations, draft]), url: '' });
-  };
-  const removeDuration = (index) => {
-    setConciergeSaved(false);
-    setEditing((current) => (current === index ? null : current > index ? current - 1 : current));
-    setConcierge((previous) => ({ ...previous, durations: previous.durations.filter((_, rowIndex) => rowIndex !== index) }));
-  };
-  const changeDuration = (index, key, value) => {
-    setConciergeSaved(false);
-    setConcierge((previous) => ({ ...previous, durations: previous.durations.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: value } : row) }));
-  };
-  const updateDuration = (index) => {
-    const row = concierge.durations[index];
-    const url = row?.url?.trim() || '';
-    if (!row || !conciergeDurationLinkOk(url) || usedMinutes(concierge.durations, index).has(Number(row.minutes))) return;
-    setConciergeSaved(false);
-    setConcierge((previous) => ({ ...previous, durations: previous.durations.map((item, rowIndex) => rowIndex === index ? { minutes: Number(item.minutes), url } : item) }));
-    setEditing(null);
+    setConcierge((previous) => ({ ...previous, durations: previous.durations.includes(minutes) ? previous.durations.filter((item) => item !== minutes) : [...previous.durations, minutes].sort((a, b) => a - b) }));
   };
   const saveConcierge = async (event) => {
     event.preventDefault();
@@ -188,7 +157,9 @@ export default function EmployerSettings() {
         hourlyRate: concierge.hourlyRate === '' ? undefined : Number(concierge.hourlyRate),
         languages: splitList(concierge.languages),
         timezone: concierge.timezone.trim() || browserTimezone(),
-        durations: concierge.durations.map((row) => ({ minutes: Number(row.minutes), url: row.url.trim() })),
+        durations: concierge.durations,
+        weeklyHours: concierge.weeklyHours,
+        dateOverrides: concierge.dateOverrides,
       } });
       setProfile(user);
       setConciergeSaved(true);
@@ -248,7 +219,8 @@ export default function EmployerSettings() {
     ['Bio of at least 80 characters', concierge.bio.trim().length >= 80],
     ['At least one specialty', splitList(concierge.specialties).length > 0],
     ['Hourly rate between CA$10 and CA$1,000', Number.isInteger(rate) && rate >= 10 && rate <= 1000],
-    ['A Calendly or Google link for each duration', concierge.durations.length > 0 && concierge.durations.every((row) => conciergeDurationLinkOk(row.url)) && new Set(concierge.durations.map((row) => Number(row.minutes))).size === concierge.durations.length],
+    ['At least one session length', concierge.durations.length > 0],
+    ['At least one weekly hours window', concierge.weeklyHours.length > 0],
     ['Payouts enabled', !!payouts?.payoutsEnabled],
   ];
   const conciergeReady = checklist.every(([, done]) => done);
@@ -310,56 +282,25 @@ export default function EmployerSettings() {
                     {timezoneOptions(concierge.timezone).map((zone) => <option key={zone} value={zone}>{zone.replaceAll('_', ' ')}</option>)}
                   </select>
                 </label>
-                <div className="wide durations">
-                  <p>Add each length you will take, from 15 minutes up to 8 hours. Each one needs its own Calendly or Google link. Candidates pay your hourly rate for that length, then book that link.</p>
-                  {concierge.durations.length > 0 && (
-                    <ul aria-label="Added durations">
-                      {concierge.durations.map((row, index) => (
-                        <li key={index}>
-                          {editing === index ? (
-                            <div className="duration">
-                              <label>
-                                <span>Duration</span>
-                                <select aria-label={`Duration ${index + 1}`} value={row.minutes} onChange={(event) => changeDuration(index, 'minutes', Number(event.target.value))}>
-                                  {CONCIERGE_DURATION_MINUTES.map((minutes) => <option key={minutes} value={minutes} disabled={usedMinutes(concierge.durations, index).has(minutes)}>{conciergeDurationLabel(minutes)}</option>)}
-                                </select>
-                              </label>
-                              <label>
-                                <span>Calendar link</span>
-                                <input type="url" aria-label={`Calendar link ${index + 1}`} value={row.url} onChange={(event) => changeDuration(index, 'url', event.target.value)} />
-                              </label>
-                            </div>
-                          ) : (
-                            <span>
-                              {conciergeDurationLabel(row.minutes)}{Number.isInteger(rate) ? ` · CA$${conciergeCad(conciergeDurationPrice(rate, row.minutes))}` : ''} · {row.url}
-                              {isCalendly(row.url) && (profile?.id || profile?._id) ? (
-                                <small>Calendly → this event → More options → Confirmation page → Redirect to an external site. Paste this, turn on Pass event details, and save. <input readOnly aria-label={`Calendly redirect for ${conciergeDurationLabel(row.minutes)}`} value={calendlyReturnUrl(profile.id || profile._id, row.minutes)} onFocus={(event) => event.target.select()} /></small>
-                              ) : null}
-                            </span>
-                          )}
-                          <span className="rowActions">
-                            <button type="button" className={styles.button} onClick={() => (editing === index ? updateDuration(index) : setEditing(index))}>Update</button>
-                            <button type="button" className={styles.button} onClick={() => removeDuration(index)}>Delete</button>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="duration">
-                    <label>
-                      <span>Duration</span>
-                      <select aria-label="Duration" value={draft.minutes} onChange={(event) => setDraft((previous) => ({ ...previous, minutes: Number(event.target.value) }))}>
-                        {CONCIERGE_DURATION_MINUTES.map((minutes) => <option key={minutes} value={minutes} disabled={usedMinutes(concierge.durations).has(minutes)}>{conciergeDurationLabel(minutes)}</option>)}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Calendar link</span>
-                      <input type="url" aria-label="Calendar link" placeholder="https://calendly.com/your-name/30min" value={draft.url} onChange={(event) => setDraft((previous) => ({ ...previous, url: event.target.value }))} />
-                    </label>
-                    {Number.isInteger(rate) && draft.minutes ? <small>{conciergeDurationLabel(draft.minutes)} is CA${conciergeCad(conciergeDurationPrice(rate, draft.minutes))}</small> : null}
-                    <button type="button" className={styles.button} onClick={addDuration} disabled={!conciergeDurationLinkOk(draft.url) || usedMinutes(concierge.durations).has(Number(draft.minutes))}>Add a duration</button>
-                  </div>
+                <div className="wide">
+                  <ConciergeScheduleEditor
+                    weeklyHours={concierge.weeklyHours}
+                    dateOverrides={concierge.dateOverrides}
+                    onChange={({ weeklyHours, dateOverrides }) => { setConciergeSaved(false); setConcierge((previous) => ({ ...previous, weeklyHours, dateOverrides })); }}
+                  />
                 </div>
+                <fieldset className="wide lengths">
+                  <legend>Session lengths</legend>
+                  <div className="lengthOptions">
+                    {[...SESSION_LENGTHS, ...concierge.durations.filter((minutes) => !SESSION_LENGTHS.includes(minutes))].sort((a, b) => a - b).map((minutes) => (
+                      <label key={minutes} className="check">
+                        <input type="checkbox" checked={concierge.durations.includes(minutes)} onChange={() => toggleDuration(minutes)} />
+                        <span>{conciergeDurationLabel(minutes)}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <p className="wide hint">Candidates pick an open time in your weekly hours and pay your hourly rate for the length they book.</p>
                 <div className="payout">
                   <p>{router.query.connect === 'return' ? 'Back from Stripe. ' : ''}{payouts?.payoutsEnabled ? 'Payouts enabled.' : payouts?.detailsSubmitted ? 'Stripe has your details. Payouts can take a moment to turn on.' : 'Payouts are not set up.'}</p>
                   <button type="button" className={styles.primary} onClick={startPayouts} disabled={payoutsBusy}>{payoutsBusy ? 'Opening Stripe…' : payouts?.detailsSubmitted ? 'Update payouts' : 'Set up payouts'}</button>
@@ -434,13 +375,9 @@ export default function EmployerSettings() {
         .concierge form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
         .concierge form label { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 0; border: 0; font-size: 12px; color: var(--jb-v3-fg-2); }
         .concierge form label.wide, .concierge form .wide, .concierge .reqs, .concierge .actions, .concierge form label.check { grid-column: 1 / -1; }
-        .concierge .durations { display: grid; gap: 12px; }
-        .concierge .durations ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-        .concierge .durations li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px; border: 1px solid var(--jb-v3-line); border-radius: 8px; color: var(--jb-v3-fg); font-size: 13px; }
-        .concierge .durations li small { flex: 1 1 100%; }
-        .concierge .rowActions { display: flex; gap: 8px; }
-        .concierge .duration { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px; align-items: end; }
-        .concierge .duration small, .concierge .duration :global(button) { grid-column: 1 / -1; justify-self: start; }
+        .concierge .lengths { margin: 0; padding: 14px 0 0; min-width: 0; border: 0; border-top: 1px solid var(--jb-v3-line); }
+        .concierge .lengths legend { margin-bottom: 10px; padding: 0; font-size: 12px; color: var(--jb-v3-fg-2); }
+        .concierge .lengthOptions { display: flex; flex-wrap: wrap; gap: 10px 22px; }
         .concierge form label.check { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; width: fit-content; margin: 0; padding: 2px 0; border: 0; color: var(--jb-v3-fg); font-size: 14px; }
         .concierge form label.check input { width: 16px; height: 16px; min-width: 16px; margin: 0; padding: 0; flex: 0 0 16px; border: 0; border-radius: 3px; background: transparent; accent-color: var(--jb-v3-accent); }
         .concierge .reqs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }

@@ -1,12 +1,18 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import AppTopNav from '@/components/app/AppTopNav';
 import { EmptyState, ErrorState } from '@/components/app/AppStates';
-import { getConciergeCoaches, buyConciergeHours, getMyConciergeBookings, markConciergeBookingScheduled, cancelConciergeBooking, reportConciergeMissed, conciergeBookUrl, conciergeCad, conciergeDurationLabel, conciergeDurationPrice, initials, isCalendly } from '@/services/conciergeApi';
+import SlotPicker from '@/components/concierge/SlotPicker';
+import { getConciergeCoaches, getMyConciergeBookings, cancelConciergeBooking, reportConciergeMissed, getConciergeBookingSlots, rescheduleConciergeBooking, getConciergeCallAccess, conciergeDurationLabel, initials } from '@/services/conciergeApi';
+
+const ConciergeCall = dynamic(() => import('@/components/concierge/ConciergeCall'), { ssr: false });
+
+const whenLabel = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export default function AppConcierge() {
   const router = useRouter();
@@ -16,13 +22,15 @@ export default function AppConcierge() {
   const [payError, setPayError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
-  const [minutesByCoach, setMinutesByCoach] = useState({});
-  const [buying, setBuying] = useState(null);
-  const [confirming, setConfirming] = useState(null);
   const [bookings, setBookings] = useState([]);
+  const [bookingsLoaded, setBookingsLoaded] = useState(false);
+  const [working, setWorking] = useState(null);
   const [brokenPictures, setBrokenPictures] = useState({});
-  const confirmedIds = useRef(new Set());
-  const returnHandled = useRef(false);
+  const [joinedId, setJoinedId] = useState(null);
+  const [joinNotice, setJoinNotice] = useState(false);
+  const [rescheduling, setRescheduling] = useState(null);
+  const [rescheduleTo, setRescheduleTo] = useState('');
+  const joinHandled = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -35,13 +43,28 @@ export default function AppConcierge() {
       .catch((err) => { if (!cancelled) setCoachError(err); })
       .finally(() => { if (!cancelled) setLoading(false); });
     getMyConciergeBookings()
-      .then((res) => {
-        if (cancelled) return;
-        setBookings(res?.bookings || []);
-      })
-      .catch(() => {});
+      .then((res) => { if (!cancelled) setBookings(res?.bookings || []); })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setBookingsLoaded(true); });
     return () => { cancelled = true; };
   }, []);
+
+  // Coming back from checkout: the payment may have just created the booking.
+  useEffect(() => {
+    if (!router.isReady || !router.query.paid) return;
+    getMyConciergeBookings()
+      .then((res) => setBookings(res?.bookings || []))
+      .catch(() => {});
+  }, [router.isReady, router.query.paid]);
+
+  // The booking email links here with ?join=<bookingId>; open that call once bookings are known.
+  const joinParam = typeof router.query.join === 'string' ? router.query.join : '';
+  useEffect(() => {
+    if (!router.isReady || !joinParam || !bookingsLoaded || joinHandled.current) return;
+    joinHandled.current = true;
+    if (bookings.find((booking) => booking.id === joinParam)?.canJoin) setJoinedId(joinParam);
+    else setJoinNotice(true);
+  }, [router.isReady, joinParam, bookingsLoaded, bookings]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -50,67 +73,39 @@ export default function AppConcierge() {
       .filter(Boolean).join(' ').toLowerCase().includes(q));
   }, [coaches, query]);
 
-  const confirmBooked = async (id) => {
-    if (confirmedIds.current.has(id)) return;
-    confirmedIds.current.add(id);
-    setConfirming(id);
-    try {
-      await markConciergeBookingScheduled(id);
-      const res = await getMyConciergeBookings();
-      setBookings(res?.bookings || []);
-      return true;
-    } catch (err) {
-      confirmedIds.current.delete(id);
-      setPayError({ id, message: err?.message || 'Could not confirm that booking' });
-      return false;
-    } finally {
-      setConfirming(null);
-    }
-  };
-  useEffect(() => {
-    if (!router.isReady || returnHandled.current || router.query.scheduled !== '1') return;
-    const coach = typeof router.query.coach === 'string' ? router.query.coach : '';
-    const minutes = Number(router.query.minutes);
-    const match = bookings.find((booking) => booking.counterpartId === coach && Number(booking.minutes) === minutes && !booking.scheduledAt);
-    if (!match) return;
-    returnHandled.current = true;
-    confirmBooked(match.id).then((saved) => {
-      if (saved) router.replace('/app/concierge', undefined, { shallow: true });
-      else returnHandled.current = false;
-    });
-  }, [router.isReady, router.query.scheduled, router.query.coach, router.query.minutes, bookings]);
+  const joinedBooking = bookings.find((booking) => booking.id === joinedId) || null;
+  const loadRescheduleSlots = useCallback(
+    (from, to) => getConciergeBookingSlots(rescheduling, from, to).then((res) => res?.slots || []),
+    [rescheduling],
+  );
 
   const changeBooking = async (id, action) => {
-    setConfirming(id);
+    setWorking(id);
     setPayError(null);
     try {
       await action(id);
       const res = await getMyConciergeBookings();
       setBookings(res?.bookings || []);
+      return true;
     } catch (err) {
       setPayError({ id, message: err?.message || 'Could not update that booking' });
+      return false;
     } finally {
-      setConfirming(null);
+      setWorking(null);
     }
   };
 
-  const buy = async (id, minutes) => {
-    setBuying(id);
-    setPayError(null);
-    try {
-      const result = await buyConciergeHours(id, Number(minutes));
-      if (!result.url) throw new Error('Checkout is unavailable. Please try again.');
-      window.location.assign(result.url);
-    } catch (err) {
-      const message = err?.message || 'Checkout failed';
-      setPayError({
-        id,
-        message: /yourself/i.test(message)
-          ? 'This concierge profile belongs to the account you are signed in with. Sign in as a different candidate to pay.'
-          : message,
-      });
-      setBuying(null);
+  const saveReschedule = async (id) => {
+    const saved = await changeBooking(id, () => rescheduleConciergeBooking(id, rescheduleTo));
+    if (saved) {
+      setRescheduling(null);
+      setRescheduleTo('');
     }
+  };
+
+  const keepCurrentTime = () => {
+    setRescheduling(null);
+    setRescheduleTo('');
   };
 
   const field = { background: 'var(--jb-v3-control)', color: 'var(--jb-v3-fg)', border: '1px solid var(--jb-v3-line)', borderRadius: 2, font: 'inherit' };
@@ -127,47 +122,60 @@ export default function AppConcierge() {
           <p style={{ fontFamily: 'var(--jb-v3-font-mono)', fontSize: 11.5, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--jb-v3-fg-3)', margin: '0 0 8px' }}>Concierge</p>
           <h1 style={{ fontSize: 36, fontWeight: 650, letterSpacing: '-0.03em', margin: '0 0 8px', color: 'var(--jb-v3-fg)' }}>Find a coach</h1>
           <p style={{ fontSize: 15, lineHeight: 1.5, color: 'var(--jb-v3-fg-2)', margin: '0 0 20px' }}>
-            Pick one of the lengths this concierge offers. You pay their hourly rate for that length. Jobocate keeps {Math.round(feeRate * 100)}%, and the coach is paid monthly on the 2nd. After payment, book the time on their calendar link.
+            Pick one of the lengths this concierge offers. You pay their hourly rate for that length. Jobocate keeps {Math.round(feeRate * 100)}%, and the coach is paid monthly on the 2nd. Choose a time on the coach&apos;s page, pay, and join the video call here when it starts.
           </p>
           <label style={{ display: 'block', marginBottom: 20 }}>
             <span className="jb-skip">Search coaches</span>
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name, specialty, or language" aria-label="Search coaches" style={{ ...field, width: '100%', padding: '12px 14px', fontSize: 14 }} />
           </label>
-          {router.query.paid && <p role="status">Payment received. Book the time on the calendar link below. Messages with that concierge are open.</p>}
+          {router.query.paid && <p role="status">Payment received. Your session is booked. Join the call from your bookings below.</p>}
           {router.query.canceled && <p>Checkout canceled. You have not been charged.</p>}
+          {joinedBooking && (
+            <div style={{ margin: '0 0 20px' }}>
+              <ConciergeCall
+                key={joinedBooking.id}
+                title={`Session with ${joinedBooking.counterpartName}`}
+                getAccess={() => getConciergeCallAccess(joinedBooking.id)}
+                onLeave={() => setJoinedId(null)}
+              />
+            </div>
+          )}
+          {joinNotice && <p role="status" style={{ margin: '0 0 20px' }}>This call opens 10 minutes before the start.</p>}
           {bookings.length > 0 && (
             <section aria-label="Your concierge bookings" style={{ margin: '0 0 20px', padding: 16, background: 'var(--jb-v3-panel)', border: '1px solid var(--jb-v3-line)', borderRadius: 2 }}>
               <h2 style={{ margin: '0 0 8px', fontSize: 18 }}>Your bookings</h2>
               <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 10 }}>
                 {bookings.map((booking) => {
                   const length = Number.isFinite(Number(booking.minutes)) ? conciergeDurationLabel(booking.minutes) : 'Paid session';
+                  const busy = working === booking.id;
                   return (
                     <li key={booking.id} style={{ display: 'grid', gap: 8, padding: 12, border: '1px solid var(--jb-v3-line)', borderRadius: 2 }}>
                       <strong>{length} with {booking.counterpartName}</strong>
                       {booking.phase === 'returned' ? (
                         <p style={{ margin: 0, fontSize: 14 }}>Returned. This payment is not part of a payout.</p>
+                      ) : booking.startsAt && (booking.phase === 'scheduled' || booking.phase === 'pending') ? (
+                        <p style={{ margin: 0, fontSize: 14 }}>Scheduled for {whenLabel(booking.startsAt)}.</p>
                       ) : booking.phase === 'paid' ? (
                         <p style={{ margin: 0, fontSize: 14 }}>Paid to the coach on the monthly payout.</p>
-                      ) : booking.scheduledAt && !booking.startsAt ? (
-                        <p style={{ margin: 0, fontSize: 14 }}>You confirmed this booking. It stays refundable until the calendar sends a start and end. A session with no end time is not in the monthly payout.</p>
-                      ) : booking.startsAt ? (
-                        <p style={{ margin: 0, fontSize: 14 }}>Scheduled for {new Date(booking.startsAt).toLocaleString()}. Reschedule or cancel from the calendar links. Opening the original link again would create a second meeting.</p>
-                      ) : isCalendly(booking.durationUrl) ? (
-                        <p style={{ margin: 0, fontSize: 14 }}>Book in Calendly with the same email as your Jobocate account. When Calendly confirms the invite, this session gets its start and end. The coach is not paid until the monthly payout.</p>
-                      ) : booking.durationUrl ? (
-                        <p style={{ margin: 0, fontSize: 14 }}>Google Calendar does not tell Jobocate the time. Book it, then confirm here. A session without an end time waits and is not in the monthly payout.</p>
                       ) : (
-                        <p style={{ margin: 0, fontSize: 14 }}>Paid. This session has no calendar link.</p>
+                        <p style={{ margin: 0, fontSize: 14 }}>Paid. Waiting for the session time.</p>
                       )}
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        {!booking.scheduledAt && booking.durationUrl ? <a href={conciergeBookUrl(booking.durationUrl, booking.id)} style={primaryAction}>Book this time</a> : null}
-                        {!booking.scheduledAt && booking.durationUrl && !isCalendly(booking.durationUrl) ? <button type="button" onClick={() => confirmBooked(booking.id)} disabled={confirming === booking.id} style={quietAction}>{confirming === booking.id ? 'Saving…' : 'I booked this time'}</button> : null}
-                        {booking.rescheduleUrl ? <a href={booking.rescheduleUrl} style={quietAction}>Reschedule</a> : null}
-                        {booking.canCancel && booking.cancelUrl ? <a href={booking.cancelUrl} style={quietAction}>Cancel in calendar</a> : null}
-                        {booking.canCancel ? <button type="button" onClick={() => changeBooking(booking.id, cancelConciergeBooking)} style={quietAction}>Cancel and refund</button> : null}
-                        {booking.canReportMissed ? <button type="button" onClick={() => changeBooking(booking.id, reportConciergeMissed)} style={quietAction}>This session did not happen</button> : null}
+                        {booking.canJoin ? <button type="button" onClick={() => setJoinedId(booking.id)} style={primaryAction}>Join call</button> : null}
+                        {booking.canReschedule ? <button type="button" onClick={() => { setRescheduling(booking.id); setRescheduleTo(''); }} disabled={busy} style={quietAction}>Reschedule</button> : null}
+                        {booking.canCancel ? <button type="button" onClick={() => changeBooking(booking.id, cancelConciergeBooking)} disabled={busy} style={quietAction}>Cancel and refund</button> : null}
+                        {booking.canReportMissed ? <button type="button" onClick={() => changeBooking(booking.id, reportConciergeMissed)} disabled={busy} style={quietAction}>This session did not happen</button> : null}
                         <Link href={`/app/messages?coach=${booking.counterpartId}`} style={quietAction}>Message</Link>
                       </div>
+                      {rescheduling === booking.id && (
+                        <div style={{ display: 'grid', gap: 8 }}>
+                          <SlotPicker loadSlots={loadRescheduleSlots} value={rescheduleTo} onChange={setRescheduleTo} disabled={busy} />
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            <button type="button" onClick={() => saveReschedule(booking.id)} disabled={!rescheduleTo || busy} style={primaryAction}>{busy ? 'Saving…' : 'Save new time'}</button>
+                            <button type="button" onClick={keepCurrentTime} disabled={busy} style={quietAction}>Keep current time</button>
+                          </div>
+                        </div>
+                      )}
                       {payError?.id === booking.id && <p role="alert" style={{ margin: 0 }}>{payError.message}</p>}
                     </li>
                   );
@@ -194,11 +202,7 @@ export default function AppConcierge() {
                   </div>
                 </div>
                 {coach.bio && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'var(--jb-v3-fg-2)' }}>{coach.bio}</p>}
-                {bookings.some((booking) => booking.counterpartId === coach.id && booking.status === 'unscheduled') ? (
-                  <p style={{ margin: 0, fontSize: 14 }}>Book the session you already paid for before buying another. One open booking at a time.</p>
-                ) : (
-                  <p style={{ margin: 0, fontSize: 13, color: 'var(--jb-v3-fg-3)' }}>Choose a length, pay, then book that time on their calendar.</p>
-                )}
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--jb-v3-fg-3)' }}>Pick a length and a time, then pay.</p>
                 <span style={{ fontSize: 13, color: 'var(--jb-v3-fg-2)' }}>
                   CA${coach.hourlyRate}/hour
                   {coach.specialties?.length ? ` · ${coach.specialties.join(', ')}` : ''}
@@ -206,21 +210,10 @@ export default function AppConcierge() {
                   {coach.timezone ? ` · ${coach.timezone}` : ''}
                 </span>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                  {bookings.some((booking) => booking.counterpartId === coach.id && booking.status === 'unscheduled') ? null : (
-                    <>
-                      <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--jb-v3-fg-2)', fontSize: 13 }}>
-                        Duration
-                        <select aria-label={`Duration with ${coach.name}`} value={minutesByCoach[coach.id] || coach.durations?.[0] || ''} onChange={(event) => setMinutesByCoach((previous) => ({ ...previous, [coach.id]: Number(event.target.value) }))} style={{ ...field, padding: '8px 10px' }}>
-                          {(coach.durations || []).map((minutes) => <option key={minutes} value={minutes}>{conciergeDurationLabel(minutes)} · CA${conciergeCad(conciergeDurationPrice(coach.hourlyRate, minutes))}</option>)}
-                        </select>
-                      </label>
-                      <button type="button" onClick={() => buy(coach.id, minutesByCoach[coach.id] || coach.durations?.[0])} disabled={buying === coach.id || !(coach.durations || []).length} style={primaryAction}>{buying === coach.id ? 'Opening checkout…' : `Pay CA$${conciergeCad(conciergeDurationPrice(coach.hourlyRate, minutesByCoach[coach.id] || coach.durations?.[0] || 0))}`}</button>
-                    </>
-                  )}
+                  <Link href={`/app/concierge/${coach.id}`} style={primaryAction}>Choose a time</Link>
                   <Link href={`/app/concierge/${coach.id}`} style={quietAction}>View profile</Link>
                   <Link href={`/app/messages?coach=${coach.id}`} style={quietAction}>Message</Link>
                 </div>
-                {payError?.id === coach.id && <p role="alert" style={{ margin: 0, color: 'var(--jb-v3-fg)' }}>{payError.message}</p>}
               </article>
             );
           })}

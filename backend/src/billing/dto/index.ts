@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsEnum, IsOptional, IsUrl, IsBoolean, IsInt, Min, Max, MinLength, MaxLength } from 'class-validator';
+import { IsString, IsEnum, IsOptional, IsUrl, IsBoolean, IsInt, IsISO8601, Min, Max, MinLength, MaxLength } from 'class-validator';
 
 type BillingCycle = 'monthly' | 'yearly';
 
@@ -47,6 +47,16 @@ export class BuyConciergeHoursDto {
   @Min(15)
   @Max(480)
   minutes: number;
+
+  @ApiProperty({ description: 'Chosen start time (ISO 8601). Held while the checkout is open.' })
+  @IsISO8601()
+  startsAt: string;
+}
+
+export class RescheduleConciergeDto {
+  @ApiProperty({ description: 'New start time (ISO 8601)' })
+  @IsISO8601()
+  startsAt: string;
 }
 
 export class SendConciergeMessageDto {

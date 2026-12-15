@@ -6,26 +6,15 @@ import { Model, Types } from 'mongoose';
 import Stripe from 'stripe';
 import { User, UserDocument } from '../schemas/user.schema';
 import { ConciergeBooking, ConciergeBookingDocument } from './schemas/concierge-booking.schema';
-import { sendConciergePayoutNotice, sendConciergeSessionNotice } from './concierge-booking-mail';
+import { sendConciergePayoutNotice } from './concierge-booking-mail';
+import { ConciergeScheduleService } from './concierge-schedule.service';
 import {
-  calendlyDecision,
-  calendlySignatureValid,
   conciergeCanCancel,
   conciergeCanReportMissed,
   conciergeCoachShare,
   conciergePayoutEligible,
   conciergeTransferKey,
-  conciergeUnusedExpired,
 } from './concierge-payout';
-
-type CalendlyPayload = {
-  email?: string;
-  rescheduled?: boolean;
-  reschedule_url?: string;
-  cancel_url?: string;
-  tracking?: { utm_content?: string };
-  scheduled_event?: { uri?: string; start_time?: string; end_time?: string };
-};
 
 @Injectable()
 export class ConciergePayoutService {
@@ -36,6 +25,7 @@ export class ConciergePayoutService {
     @InjectModel(ConciergeBooking.name) private bookingModel: Model<ConciergeBookingDocument>,
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     private configService: ConfigService,
+    private schedule: ConciergeScheduleService,
   ) {
     this.stripe = new Stripe(this.configService.get<string>('STRIPE_SECRET_KEY', ''), { apiVersion: '2023-10-16' });
   }
@@ -43,49 +33,6 @@ export class ConciergePayoutService {
   @Cron('5 0 * * *', { name: 'concierge-monthly-payout', timeZone: 'America/Toronto' })
   async handleMonthlyPayout() {
     await this.runMonthlyPayouts();
-  }
-
-  async handleCalendlyWebhook(rawBody: string, header?: string) {
-    const secret = this.configService.get<string>('CALENDLY_WEBHOOK_SIGNING_KEY', '');
-    if (!calendlySignatureValid(rawBody, header, secret)) throw new BadRequestException('Calendly signature was rejected');
-    let event = '';
-    let payload: CalendlyPayload = {};
-    try {
-      const body = JSON.parse(rawBody) as { event?: string; payload?: CalendlyPayload };
-      event = body.event || '';
-      payload = body.payload || {};
-    } catch {
-      throw new BadRequestException('Calendly payload was rejected');
-    }
-    const bookingId = payload.tracking?.utm_content || '';
-    if (!Types.ObjectId.isValid(bookingId)) return { received: true };
-    const booking = await this.bookingModel.findById(bookingId);
-    if (!booking) return { received: true };
-    const candidate = await this.userModel.findById(booking.candidateId);
-    const invitee = (payload.email || '').trim().toLowerCase();
-    if (!candidate?.email || candidate.email.trim().toLowerCase() !== invitee) return { received: true };
-    const now = new Date();
-    const decision = calendlyDecision(booking, event, payload.rescheduled === true, now);
-    if (decision === 'ignore') return { received: true };
-    if (decision === 'cancel') {
-      await this.refundAndClose(booking, 'canceled');
-      return { received: true };
-    }
-    const startsAt = new Date(payload.scheduled_event?.start_time || '');
-    const endsAt = new Date(payload.scheduled_event?.end_time || '');
-    if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) return { received: true };
-    const sameEvent = booking.calendlyEventUri && booking.calendlyEventUri === payload.scheduled_event?.uri && booking.endsAt?.getTime() === endsAt.getTime();
-    if (decision === 'reschedule' && sameEvent) return { received: true };
-    booking.status = 'scheduled';
-    booking.startsAt = startsAt;
-    booking.endsAt = endsAt;
-    booking.scheduledAt = startsAt;
-    booking.rescheduleUrl = payload.reschedule_url || booking.rescheduleUrl;
-    booking.cancelUrl = payload.cancel_url || booking.cancelUrl;
-    booking.calendlyEventUri = payload.scheduled_event?.uri || booking.calendlyEventUri;
-    await booking.save();
-    await this.notify(booking, decision === 'reschedule' ? 'rescheduled' : 'scheduled');
-    return { received: true };
   }
 
   async cancelBooking(user: UserDocument, bookingId: string) {
@@ -130,10 +77,6 @@ export class ConciergePayoutService {
         }
       }
     }
-    const open = await this.bookingModel.find({ status: 'unscheduled' });
-    for (const row of open) {
-      if (conciergeUnusedExpired(row, now)) await this.refundAndClose(row, 'refunded');
-    }
   }
 
   private async ownedBooking(user: UserDocument, bookingId: string) {
@@ -144,14 +87,14 @@ export class ConciergePayoutService {
     return booking;
   }
 
-  private async refundAndClose(booking: ConciergeBookingDocument, status: 'canceled' | 'missed' | 'refunded') {
+  private async refundAndClose(booking: ConciergeBookingDocument, status: 'canceled' | 'missed') {
     await this.refundPlatformCharge(booking.paymentIntentId);
     const updated = await this.bookingModel.findOneAndUpdate(
-      { _id: booking._id, status: { $in: ['unscheduled', 'scheduled'] } },
-      { status, scheduledAt: booking.scheduledAt || new Date() },
+      { _id: booking._id, status: { $in: ['scheduled'] } },
+      { status },
       { new: true },
     );
-    if (updated && status !== 'refunded') await this.notify(updated, status);
+    if (updated) await this.schedule.notify(updated, status);
   }
 
   private async refundPlatformCharge(paymentIntentId?: string) {
@@ -162,21 +105,5 @@ export class ConciergePayoutService {
       if ((err as { code?: string }).code === 'charge_already_refunded') return;
       throw err;
     }
-  }
-
-  private async notify(booking: ConciergeBookingDocument, kind: 'scheduled' | 'rescheduled' | 'canceled' | 'missed') {
-    const candidate = await this.userModel.findById(booking.candidateId);
-    const employer = await this.userModel.findById(booking.employerId);
-    const when = booking.startsAt && booking.endsAt
-      ? `${new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', dateStyle: 'medium', timeStyle: 'short' }).format(booking.startsAt)} Toronto`
-      : 'the booked time';
-    const send = async (to: string | undefined, audience: 'candidate' | 'concierge', otherName: string) => {
-      if (!to) return;
-      try { await sendConciergeSessionNotice(to, { audience, kind, when, otherName }); } catch (err) {
-        this.logger.warn(`Concierge ${kind} email failed: ${err instanceof Error ? err.message : err}`);
-      }
-    };
-    await send(candidate?.email, 'candidate', employer?.name || 'your concierge');
-    await send(employer?.email, 'concierge', candidate?.name || 'A candidate');
   }
 }

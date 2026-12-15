@@ -13,34 +13,13 @@ export function conciergePlatformFeeRate(): number {
 // shortcut: 8 hours is the longest single session, raise this when a longer booking is sold.
 export const CONCIERGE_DURATION_MAX = 480;
 
-const DURATION_HOSTS = new Set(['calendly.com', 'meet.google.com', 'calendar.google.com', 'calendar.app.google']);
-
 export function conciergeDurationAllowed(minutes: number) {
   return Number.isInteger(minutes) && minutes >= 15 && minutes <= CONCIERGE_DURATION_MAX && minutes % 15 === 0;
 }
 
-export function conciergeDurationLink(url?: string) {
-  const raw = (url || '').trim();
-  if (/["'<>\u0000-\u001F\u007F]/.test(raw)) return false;
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-    return DURATION_HOSTS.has(parsed.hostname.toLowerCase().replace(/^www\./, ''));
-  } catch {
-    return false;
-  }
-}
-
-export function conciergeDurationsReady(profile?: { durations?: { minutes?: number; url?: string }[] }) {
+export function conciergeDurationsReady(profile?: { durations?: number[] }) {
   const rows = profile?.durations || [];
-  if (!rows.length) return false;
-  const seen = new Set<number>();
-  return rows.every((row) => {
-    const minutes = Number(row.minutes);
-    if (!conciergeDurationAllowed(minutes) || !conciergeDurationLink(row.url) || seen.has(minutes)) return false;
-    seen.add(minutes);
-    return true;
-  });
+  return rows.length > 0 && new Set(rows).size === rows.length && rows.every((minutes) => conciergeDurationAllowed(Number(minutes)));
 }
 
 export function conciergeDurationLabel(minutes: number) {

@@ -9,9 +9,9 @@ import { SubscriptionPlan, SubscriptionPlanDocument } from '../schemas/subscript
 import { UserSubscription, UserSubscriptionDocument } from '../schemas/user-subscription.schema';
 import { UsageRecord, UsageRecordDocument } from '../schemas/usage-record.schema';
 import { ConciergeBooking, ConciergeBookingDocument } from './schemas/concierge-booking.schema';
-import { conciergeCharge, conciergeDurationAllowed, conciergeDurationLabel, conciergeDurationLink } from './concierge-fee';
+import { conciergeCharge, conciergeDurationAllowed, conciergeDurationLabel } from './concierge-fee';
 import { presentConciergeBooking } from './concierge-payout';
-import { sendConciergeHoursBooked } from './concierge-booking-mail';
+import { ConciergeScheduleService } from './concierge-schedule.service';
 import { EMPLOYER_PLANS } from '../employer-billing/employer-plans';
 import { CreateCheckoutSessionDto, CancelSubscriptionDto } from './dto';
 import { StorageService } from '../storage';
@@ -46,6 +46,7 @@ export class BillingService {
     private bookingModel: Model<ConciergeBookingDocument>,
     private configService: ConfigService,
     @Optional() private readonly storage?: StorageService,
+    @Optional() private readonly schedule?: ConciergeScheduleService,
   ) {
     const stripeSecretKey = this.configService.get<string>('STRIPE_SECRET_KEY', '');
     if (!stripeSecretKey) {
@@ -468,7 +469,7 @@ export class BillingService {
 
   private async handleCheckoutCompleted(session: Stripe.Checkout.Session): Promise<void> {
     if (session.metadata?.kind === 'concierge') {
-      await this.recordConciergeBooking(session);
+      await this.confirmConciergePayment(session);
       return;
     }
     const userId = session.metadata?.userId;
@@ -723,33 +724,31 @@ export class BillingService {
       hourlyRate: coach.conciergeProfile?.hourlyRate,
       languages: coach.conciergeProfile?.languages || [],
       timezone: coach.conciergeProfile?.timezone,
-      durations: (coach.conciergeProfile?.durations || [])
-        .filter((row) => conciergeDurationAllowed(Number(row.minutes)) && conciergeDurationLink(row.url))
-        .map((row) => row.minutes),
+      durations: (coach.conciergeProfile?.durations || []).filter((minutes) => conciergeDurationAllowed(Number(minutes))),
       picture: await publicPicture(this.storage, coach),
     };
   }
 
-  async createConciergeCheckout(candidate: UserDocument, employerId: string, minutes: number): Promise<{ url: string }> {
+  async createConciergeCheckout(candidate: UserDocument, employerId: string, minutes: number, startsAt: string): Promise<{ url: string }> {
     if (candidate.role !== 'ROLE_CANDIDATE') throw new BadRequestException('Only a candidate can buy a concierge session');
     if (candidate._id.toString() === employerId) throw new BadRequestException('You cannot buy hours from yourself');
     const employer = await this.userModel.findById(employerId);
     const rate = employer?.conciergeProfile?.hourlyRate;
-    const offering = (employer?.conciergeProfile?.durations || []).find((row) => row.minutes === minutes && conciergeDurationLink(row.url));
+    const offered = (employer?.conciergeProfile?.durations || []).includes(minutes);
     const payable = !!employer?.conciergeProfile?.published && !!employer.connectPayoutsEnabled && !!employer.stripeConnectAccountId && rate != null;
-    if (payable && !offering) throw new BadRequestException('This concierge does not offer that duration');
-    if (!payable || !offering) throw new BadRequestException('This coach is not available for booking');
-    const open = await this.bookingModel.findOne({
-      candidateId: candidate._id,
-      employerId: new Types.ObjectId(employerId),
-      status: 'unscheduled',
-    });
-    if (open?.durationUrl) throw new BadRequestException('Book your current session before buying another');
+    if (payable && !offered) throw new BadRequestException('This concierge does not offer that length');
+    if (!payable || !offered) throw new BadRequestException('This coach is not available for booking');
+    const startsDate = new Date(startsAt);
+    if (Number.isNaN(startsDate.getTime())) throw new BadRequestException('Choose a valid start time');
+    await this.schedule.assertOpen(employer, minutes, startsDate, undefined, undefined, candidate._id.toString());
     const { amountCents, feeCents } = conciergeCharge(rate, minutes);
     const customerId = await this.createOrGetStripeCustomer(candidate);
+    // Stripe wants at least 30 minutes; the extra 30 s keeps request latency from making Stripe reject it.
+    const expiresAt = Math.floor(Date.now() / 1000) + 30 * 60 + 30;
     const session = await this.stripe.checkout.sessions.create({
       mode: 'payment',
       customer: customerId,
+      expires_at: expiresAt,
       line_items: [{
         quantity: 1,
         price_data: {
@@ -764,24 +763,29 @@ export class BillingService {
         employerId: employer._id.toString(),
         minutes: String(minutes),
         hourlyRate: String(rate),
-        durationUrl: offering.url,
         feeCents: String(feeCents),
+        startsAt,
       },
       success_url: `${this.frontendUrl}/app/concierge?paid=1&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${this.frontendUrl}/app/concierge?canceled=1`,
     });
-    return { url: session.url! };
-  }
-
-  async markConciergeBookingScheduled(candidateId: string, bookingId: string) {
-    if (!Types.ObjectId.isValid(bookingId)) throw new BadRequestException('Choose a booking you paid for');
-    const booking = await this.bookingModel.findOne({ _id: new Types.ObjectId(bookingId), candidateId: new Types.ObjectId(candidateId) });
-    if (!booking) throw new BadRequestException('Choose a booking you paid for');
-    if (!booking.scheduledAt) {
-      booking.scheduledAt = new Date();
-      await booking.save();
+    try {
+      await this.schedule.hold({
+        candidateId: candidate._id.toString(),
+        employerId,
+        minutes,
+        startsAt: startsDate,
+        hourlyRate: rate,
+        amountCents,
+        feeCents,
+        stripeSessionId: session.id,
+        holdExpiresAt: new Date(expiresAt * 1000),
+      });
+    } catch (err) {
+      await this.stripe.checkout.sessions.expire(session.id).catch(() => undefined);
+      throw err;
     }
-    return { id: booking._id.toString(), scheduledAt: booking.scheduledAt };
+    return { url: session.url! };
   }
 
   async listConciergeBookings(userId: string, side: 'candidate' | 'employer') {
@@ -794,7 +798,8 @@ export class BillingService {
       }
     }
     const filter = side === 'employer' ? { employerId: new Types.ObjectId(userId) } : { candidateId: new Types.ObjectId(userId) };
-    const bookings = await this.bookingModel.find(filter).sort({ createdAt: -1 }).limit(20);
+    // Held rows are checkouts still waiting for payment; only paid sessions are listed.
+    const bookings = await this.bookingModel.find({ ...filter, status: { $ne: 'held' } }).sort({ createdAt: -1 }).limit(20);
     const otherIds = bookings.map((booking) => side === 'employer' ? booking.candidateId : booking.employerId);
     const people = await this.userModel.find({ _id: { $in: otherIds } }).select('name conciergeProfile');
     const byId = new Map(people.map((person) => [person._id.toString(), person]));
@@ -804,12 +809,10 @@ export class BillingService {
       return {
         id: booking._id.toString(),
         minutes: booking.minutes,
-        durationUrl: booking.durationUrl,
         hourlyRate: booking.hourlyRate,
         amountCents: booking.amountCents,
         feeCents: booking.feeCents,
         currency: booking.currency,
-        scheduledAt: booking.scheduledAt,
         createdAt: (booking as ConciergeBookingDocument & { createdAt?: Date }).createdAt,
         counterpartId: otherId,
         counterpartName: other?.name || (side === 'employer' ? 'Candidate' : 'Coach'),
@@ -824,59 +827,21 @@ export class BillingService {
     for (const session of listed.data) {
       if (session.payment_status !== 'paid' || session.metadata?.kind !== 'concierge') continue;
       if (session.metadata.candidateId !== candidate._id.toString()) continue;
-      await this.recordConciergeBooking(session);
+      await this.confirmConciergePayment(session);
     }
   }
 
-  private async recordConciergeBooking(session: Stripe.Checkout.Session): Promise<boolean> {
-    if (await this.bookingModel.findOne({ stripeSessionId: session.id })) return false;
-    const minutes = Number(session.metadata?.minutes);
-    const hourlyRate = Number(session.metadata?.hourlyRate);
-    const durationUrl = session.metadata?.durationUrl || '';
-    const candidateId = session.metadata?.candidateId;
-    const employerId = session.metadata?.employerId;
-    if (!candidateId || !employerId || !conciergeDurationAllowed(minutes) || !Number.isInteger(hourlyRate) || !conciergeDurationLink(durationUrl)) {
-      this.logger.error({ sessionId: session.id }, 'Concierge checkout missing metadata');
-      return false;
-    }
-    const pair = { candidateId: new Types.ObjectId(candidateId), employerId: new Types.ObjectId(employerId) };
-    const open = await this.bookingModel.findOne({ ...pair, status: 'unscheduled' });
-    if (open) {
-      await this.refundDuplicateConciergeCheckout(session);
-      return false;
-    }
-    const charge = conciergeCharge(hourlyRate, minutes);
-    const storedFee = Number(session.metadata?.feeCents);
+  // Turns the hold into a session. A payment whose time was taken, or whose hold is gone, is refunded.
+  private async confirmConciergePayment(session: Stripe.Checkout.Session) {
     const paymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
-    try {
-      await this.bookingModel.create({
-        ...pair,
-        minutes,
-        durationUrl,
-        hourlyRate,
-        amountCents: session.amount_total ?? charge.amountCents,
-        feeCents: Number.isInteger(storedFee) ? storedFee : charge.feeCents,
-        currency: 'cad',
-        stripeSessionId: session.id,
-        paymentIntentId,
-        status: 'unscheduled',
-      });
-    } catch (err) {
-      if ((err as { code?: number }).code !== 11000) throw err;
-      if (await this.bookingModel.findOne({ stripeSessionId: session.id })) return false;
-      await this.refundDuplicateConciergeCheckout(session);
-      return false;
-    }
-    try { await this.notifyConciergeBooking(candidateId, employerId, minutes, durationUrl); } catch (err) {
-      this.logger.warn(`Concierge booking email failed: ${err instanceof Error ? err.message : err}`);
-    }
-    return true;
+    const outcome = await this.schedule.confirmPaid(session.id, paymentIntentId);
+    if (outcome === 'lost' || outcome === 'missing') await this.refundConciergeCheckout(session);
   }
 
-  private async refundDuplicateConciergeCheckout(session: Stripe.Checkout.Session) {
+  private async refundConciergeCheckout(session: Stripe.Checkout.Session) {
     const paymentIntent = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
     if (!paymentIntent) {
-      this.logger.error({ sessionId: session.id }, 'Duplicate concierge checkout has no payment to refund');
+      this.logger.error({ sessionId: session.id }, 'Concierge checkout has no payment to refund');
       return;
     }
     try {
@@ -885,18 +850,5 @@ export class BillingService {
       if ((err as { code?: string }).code === 'charge_already_refunded') return;
       throw err;
     }
-  }
-
-  private async notifyConciergeBooking(candidateId: string, employerId: string, minutes: number, durationUrl: string) {
-    const candidate = await this.userModel.findById(candidateId);
-    const employer = await this.userModel.findById(employerId);
-    const details = {
-      minutes,
-      durationUrl,
-      coachName: employer?.name || 'your concierge',
-      candidateName: candidate?.name || 'A candidate',
-    };
-    if (candidate?.email) await sendConciergeHoursBooked(candidate.email, { ...details, audience: 'candidate' });
-    if (employer?.email) await sendConciergeHoursBooked(employer.email, { ...details, audience: 'concierge' });
   }
 }

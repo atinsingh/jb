@@ -8,7 +8,6 @@ import { UpgradeDto } from './dto/upgrade.dto';
 import { CreateBillingPortalDto, SendConciergeMessageDto } from '../billing/dto';
 import { conciergePlatformFeeRate } from '../billing/concierge-fee';
 import { ConciergeMessagesService } from '../billing/concierge-messages.service';
-import { ConciergeScheduleService } from '../billing/concierge-schedule.service';
 import { ConciergePayoutService } from '../billing/concierge-payout.service';
 import { summarizeConciergePayouts } from '../billing/concierge-payout';
 
@@ -20,7 +19,6 @@ export class EmployerBillingController {
   constructor(
     private readonly employerBillingService: EmployerBillingService,
     private readonly messages: ConciergeMessagesService,
-    private readonly schedule: ConciergeScheduleService,
     private readonly payouts: ConciergePayoutService,
   ) {}
 
@@ -96,7 +94,7 @@ export class EmployerBillingController {
   @ApiOperation({ summary: 'Hours candidates have bought from this concierge profile' })
   async conciergeBookings(@Request() req) {
     const bookings = await this.employerBillingService.conciergeBookings(req.user._id.toString());
-    return { bookings, ...summarizeConciergePayouts(bookings, new Date()), sessions: await this.schedule.list(req.user._id.toString(), 'employer'), feeRate: conciergePlatformFeeRate() };
+    return { bookings, ...summarizeConciergePayouts(bookings, new Date()), feeRate: conciergePlatformFeeRate() };
   }
 
   @Post('concierge/bookings/:id/cancel')

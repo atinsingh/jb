@@ -14,32 +14,24 @@ export class ConciergeBooking {
   @Prop({ required: true })
   minutes: number;
 
-  @Prop({ required: true })
-  durationUrl: string;
-
-  @Prop({ default: 'unscheduled' })
+  @Prop({
+    required: true,
+    default: 'held',
+    enum: ['held', 'scheduled', 'paid', 'canceled', 'missed', 'refunded'],
+  })
   status: string;
+
+  @Prop({ required: true })
+  startsAt: Date;
+
+  @Prop({ required: true })
+  endsAt: Date;
+
+  @Prop()
+  holdExpiresAt?: Date;
 
   @Prop()
   paymentIntentId?: string;
-
-  @Prop()
-  startsAt?: Date;
-
-  @Prop()
-  endsAt?: Date;
-
-  @Prop()
-  scheduledAt?: Date;
-
-  @Prop()
-  rescheduleUrl?: string;
-
-  @Prop()
-  cancelUrl?: string;
-
-  @Prop()
-  calendlyEventUri?: string;
 
   @Prop()
   payoutTransferId?: string;
@@ -63,10 +55,7 @@ export class ConciergeBooking {
   stripeSessionId: string;
 }
 
-export const ConciergeBookingSchema = SchemaFactory.createForClass(ConciergeBooking);
+export const ConciergeBookingSchema =
+  SchemaFactory.createForClass(ConciergeBooking);
 
-// One unpaid unscheduled booking per pair. A second insert loses and that payment is refunded.
-ConciergeBookingSchema.index(
-  { candidateId: 1, employerId: 1 },
-  { unique: true, partialFilterExpression: { status: 'unscheduled' } },
-);
+ConciergeBookingSchema.index({ employerId: 1, startsAt: 1 });

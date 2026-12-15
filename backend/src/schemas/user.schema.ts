@@ -144,7 +144,9 @@ export class User {
       hourlyRate: Number,
       languages: [String],
       timezone: String,
-      durations: [{ _id: false, minutes: Number, url: String }],
+      durations: [Number],
+      weeklyHours: [{ _id: false, day: Number, start: String, end: String }],
+      dateOverrides: [{ _id: false, date: String, windows: [{ _id: false, start: String, end: String }] }],
     },
     default: undefined,
   })
@@ -157,8 +159,14 @@ export class User {
     hourlyRate?: number;
     languages?: string[];
     timezone?: string;
-    durations?: { minutes: number; url: string }[];
+    durations?: number[];
+    weeklyHours?: { day: number; start: string; end: string }[];
+    dateOverrides?: { date: string; windows: { start: string; end: string }[] }[];
   };
+
+  // Lease that serializes concierge calendar writes for this coach.
+  @Prop()
+  conciergeLockUntil?: Date;
 
   // Subscription info (denormalized for quick access)
   @Prop({ enum: ['FREE', 'PRO'], default: 'FREE' })

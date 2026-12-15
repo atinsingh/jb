@@ -1,10 +1,10 @@
-import { Controller, Get, Post, Body, UseGuards, Req, RawBodyRequest, Headers, HttpCode, HttpStatus, Param, Request, Query } from '@nestjs/common';
+import { Controller, Get, Post, Body, UseGuards, Req, RawBodyRequest, Headers, HttpCode, HttpStatus, Param, Request, Query, ParseIntPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiExcludeEndpoint } from '@nestjs/swagger';
 import { Request as ExpressRequest } from 'express';
 import { BillingService } from './billing.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { UserDocument } from '../schemas/user.schema';
-import { CreateCheckoutSessionDto, CreateBillingPortalDto, CancelSubscriptionDto, BuyConciergeHoursDto, SendConciergeMessageDto } from './dto';
+import { CreateCheckoutSessionDto, CreateBillingPortalDto, CancelSubscriptionDto, BuyConciergeHoursDto, SendConciergeMessageDto, RescheduleConciergeDto } from './dto';
 import { conciergePlatformFeeRate } from './concierge-fee';
 import { ConciergeMessagesService } from './concierge-messages.service';
 import { ConciergeScheduleService } from './concierge-schedule.service';
@@ -36,20 +36,56 @@ export class BillingController {
     return { coach: await this.billingService.getPayableConcierge(id), feeRate: conciergePlatformFeeRate() };
   }
 
+  @Get('concierge/coaches/:id/slots')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Open start times for one concierge length' })
+  async conciergeSlots(
+    @Param('id') id: string,
+    @Query('minutes', ParseIntPipe) minutes: number,
+    @Request() req: any,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    const coach = await this.billingService.getPayableConcierge(id);
+    return { slots: await this.schedule.openSlots(id, minutes, from, to, undefined, req.user._id.toString()), timezone: coach.timezone };
+  }
+
   @Post('concierge/checkout')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Buy one concierge duration. The charge stays on Jobocate until the monthly payout.' })
+  @ApiOperation({ summary: 'Hold a chosen start time and buy one concierge length. The charge stays on Jobocate until the monthly payout.' })
   async conciergeCheckout(@Request() req: any, @Body() dto: BuyConciergeHoursDto) {
-    return this.billingService.createConciergeCheckout(req.user as UserDocument, dto.employerId, dto.minutes);
+    return this.billingService.createConciergeCheckout(req.user as UserDocument, dto.employerId, dto.minutes, dto.startsAt);
   }
 
-  @Post('concierge/bookings/:id/scheduled')
+  @Get('concierge/bookings/:id/slots')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Candidate confirms they booked this paid session on the calendar link' })
-  async markConciergeBookingScheduled(@Request() req: any, @Param('id') id: string) {
-    return this.billingService.markConciergeBookingScheduled(req.user._id.toString(), id);
+  @ApiOperation({ summary: 'Open start times to move a scheduled concierge session to' })
+  async conciergeBookingSlots(
+    @Request() req: any,
+    @Param('id') id: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.schedule.bookingSlots(req.user, id, from, to);
+  }
+
+  @Post('concierge/bookings/:id/reschedule')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Move a scheduled concierge session to another open time' })
+  async rescheduleConciergeBooking(@Request() req: any, @Param('id') id: string, @Body() dto: RescheduleConciergeDto) {
+    return this.schedule.reschedule(req.user, id, dto.startsAt);
+  }
+
+  @Post('concierge/bookings/:id/call')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Join token for the video call of a scheduled concierge session' })
+  async conciergeCallAccess(@Request() req: any, @Param('id') id: string) {
+    return this.schedule.callAccess(req.user, id);
   }
 
   @Post('concierge/bookings/:id/cancel')
@@ -68,19 +104,12 @@ export class BillingController {
     return this.payouts.reportMissed(req.user, id);
   }
 
-  @Post('concierge/calendly/webhook')
-  @HttpCode(HttpStatus.OK)
-  @ApiExcludeEndpoint()
-  async calendlyWebhook(@Req() req: RawBodyRequest<ExpressRequest>, @Headers('calendly-webhook-signature') signature: string) {
-    return this.payouts.handleCalendlyWebhook(req.rawBody?.toString('utf8') || '', signature);
-  }
-
   @Get('concierge/bookings')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Concierge hours this candidate has bought' })
   async conciergeBookings(@Request() req: any) {
-    return { bookings: await this.billingService.listConciergeBookings(req.user._id.toString(), 'candidate'), sessions: await this.schedule.list(req.user._id.toString(), 'candidate') };
+    return { bookings: await this.billingService.listConciergeBookings(req.user._id.toString(), 'candidate') };
   }
 
   @Get('concierge/messages')

@@ -1,15 +1,13 @@
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { getModelToken } from '@nestjs/mongoose';
-import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
-import { createHmac } from 'crypto';
 import { ConciergePayoutService } from './concierge-payout.service';
-import { sendConciergePayoutNotice, sendConciergeSessionNotice } from './concierge-booking-mail';
+import { ConciergeScheduleService } from './concierge-schedule.service';
+import { sendConciergePayoutNotice } from './concierge-booking-mail';
 
 jest.mock('./concierge-booking-mail', () => ({
   sendConciergePayoutNotice: jest.fn(async () => true),
-  sendConciergeSessionNotice: jest.fn(async () => true),
 }));
 
 describe('Concierge payout service', () => {
@@ -19,6 +17,7 @@ describe('Concierge payout service', () => {
   let service: ConciergePayoutService;
   let bookings: any[];
   let stripe: { transfers: { create: jest.Mock }; refunds: { create: jest.Mock } };
+  let schedule: { notify: jest.Mock };
   const candidate = { _id: new Types.ObjectId(candidateId), email: 'student@example.com', name: 'Student' };
   const coach = { _id: new Types.ObjectId(coachId), email: 'coach@example.com', name: 'Coach', connectPayoutsEnabled: true, stripeConnectAccountId: 'acct_coach' };
   const otherCoach = { _id: new Types.ObjectId(otherCoachId), email: 'other@example.com', name: 'Other', connectPayoutsEnabled: false, stripeConnectAccountId: 'acct_other' };
@@ -37,11 +36,13 @@ describe('Concierge payout service', () => {
 
   beforeEach(async () => {
     bookings = [];
+    schedule = { notify: jest.fn(async () => undefined) };
     stripe = { transfers: { create: jest.fn(async () => ({ id: 'tr_month' })) }, refunds: { create: jest.fn(async () => ({ id: 're_1' })) } };
     const module = await Test.createTestingModule({
       providers: [
         ConciergePayoutService,
-        { provide: ConfigService, useValue: { get: (key: string, fallback?: string) => (key === 'CALENDLY_WEBHOOK_SIGNING_KEY' ? 'signing-key' : fallback) } },
+        { provide: ConfigService, useValue: { get: (_key: string, fallback?: string) => fallback } },
+        { provide: ConciergeScheduleService, useValue: schedule },
         { provide: getModelToken('User'), useValue: { findById: jest.fn(async (id: string) => {
           const key = String(id);
           if (key === coachId) return coach;
@@ -70,14 +71,7 @@ describe('Concierge payout service', () => {
     (service as any).stripe = stripe;
     process.env.CONCIERGE_PLATFORM_FEE_PERCENT = '50';
     (sendConciergePayoutNotice as jest.Mock).mockClear();
-    (sendConciergeSessionNotice as jest.Mock).mockClear();
   });
-
-  const signed = (body: string) => {
-    const timestamp = '1700000000';
-    const signature = createHmac('sha256', 'signing-key').update(`${timestamp}.${body}`).digest('hex');
-    return { body, header: `t=${timestamp},v1=${signature}`, now: Number(timestamp) * 1000 };
-  };
 
   it('sends one transfer per coach for the stored share and does not pay it twice', async () => {
     const due = row({ endsAt: new Date('2026-04-01T03:30:00.000Z'), startsAt: new Date('2026-04-01T02:00:00.000Z') });
@@ -101,18 +95,7 @@ describe('Concierge payout service', () => {
     expect(sendConciergePayoutNotice).toHaveBeenCalledWith('coach@example.com', expect.objectContaining({ totalCents: 16000 }));
   });
 
-  it('refunds a 90-day unscheduled purchase and leaves a scheduled one', async () => {
-    const stale = row({ status: 'unscheduled', createdAt: new Date('2026-01-01T00:00:00.000Z'), paymentIntentId: 'pi_old', endsAt: null, startsAt: null });
-    const held = row({ status: 'scheduled', createdAt: new Date('2026-01-01T00:00:00.000Z'), endsAt: new Date('2027-06-01T15:00:00.000Z'), startsAt: new Date('2027-06-01T14:00:00.000Z') });
-    bookings.push(stale, held);
-    await service.runMonthlyPayouts(new Date('2026-04-02T04:05:00.000Z'));
-    expect(stripe.refunds.create).toHaveBeenCalledWith({ payment_intent: 'pi_old' });
-    expect(stale.status).toBe('refunded');
-    expect(held.status).toBe('scheduled');
-  });
-
-  it('rejects a bad Calendly signature and a cancel after the start', async () => {
-    await expect(service.handleCalendlyWebhook('{}', 't=1,v1=nope')).rejects.toBeInstanceOf(BadRequestException);
+  it('rejects a cancel after the start', async () => {
     const started = row({ startsAt: new Date('2026-01-01T15:00:00.000Z'), endsAt: new Date('2026-01-01T16:00:00.000Z') });
     bookings.push(started);
     await expect(service.cancelBooking(candidate as any, started._id.toString())).rejects.toThrow(/no longer be canceled/i);
@@ -125,8 +108,7 @@ describe('Concierge payout service', () => {
     await service.cancelBooking(coach as any, future._id.toString());
     expect(stripe.refunds.create).toHaveBeenCalledWith({ payment_intent: 'pi_one' });
     expect(future.status).toBe('canceled');
-    expect(sendConciergeSessionNotice).toHaveBeenCalledWith('student@example.com', expect.objectContaining({ kind: 'canceled' }));
-    expect(sendConciergeSessionNotice).toHaveBeenCalledWith('coach@example.com', expect.objectContaining({ kind: 'canceled' }));
+    expect(schedule.notify).toHaveBeenCalledWith(future, 'canceled');
   });
 
   it('lets the candidate report a miss inside the day and refuses the coach', async () => {
@@ -139,32 +121,4 @@ describe('Concierge payout service', () => {
     expect(stripe.refunds.create).toHaveBeenCalledWith({ payment_intent: 'pi_one' });
   });
 
-  it('moves a Calendly reschedule onto the same booking and does not refund it', async () => {
-    const booking = row({ status: 'scheduled', startsAt: new Date('2027-06-01T15:00:00.000Z'), endsAt: new Date('2027-06-01T16:00:00.000Z'), calendlyEventUri: 'event-1' });
-    bookings.push(booking);
-    const body = JSON.stringify({
-      event: 'invitee.created',
-      payload: {
-        rescheduled: false,
-        reschedule_url: 'https://calendly.com/reschedule/abc',
-        cancel_url: 'https://calendly.com/cancel/abc',
-        email: 'student@example.com',
-        tracking: { utm_content: booking._id.toString() },
-        scheduled_event: { uri: 'event-2', start_time: '2027-06-08T15:00:00.000Z', end_time: '2027-06-08T16:30:00.000Z' },
-      },
-    });
-    const { header } = signed(body);
-    jest.spyOn(Date, 'now').mockReturnValue(1700000000 * 1000);
-    await service.handleCalendlyWebhook(body, header);
-    expect(booking.endsAt?.toISOString()).toBe('2027-06-08T16:30:00.000Z');
-    expect(booking.status).toBe('scheduled');
-    expect(stripe.refunds.create).not.toHaveBeenCalled();
-    expect(sendConciergeSessionNotice).toHaveBeenCalledWith('coach@example.com', expect.objectContaining({ kind: 'rescheduled' }));
-    const wrong = JSON.stringify(JSON.parse(body).payload ? { event: 'invitee.canceled', payload: { ...JSON.parse(body).payload, email: 'attacker@example.com', rescheduled: false } } : {});
-    const forged = signed(wrong);
-    await service.handleCalendlyWebhook(wrong, forged.header);
-    expect(booking.status).toBe('scheduled');
-    expect(stripe.refunds.create).not.toHaveBeenCalled();
-    jest.spyOn(Date, 'now').mockRestore();
-  });
 });

@@ -48,7 +48,7 @@ export class ConciergeMessagesService {
     const paid = await this.bookingModel.findOne({
       candidateId: new Types.ObjectId(candidateId),
       employerId: new Types.ObjectId(employerId),
-      status: { $in: ['unscheduled', 'scheduled', 'paid'] },
+      status: { $in: ['scheduled', 'paid'] },
     });
     if (!paid) throw new BadRequestException('Pay for a session before messaging this concierge');
     return { candidateId: new Types.ObjectId(candidateId), employerId: new Types.ObjectId(employerId) };

@@ -253,6 +253,12 @@ export const employerBillingApi = {
     method: 'POST',
     body: JSON.stringify({ with: withId, body }),
   }),
+  rescheduleConciergeBooking: (id, startsAt) => apiCall(`/api/billing/concierge/bookings/${id}/reschedule`, {
+    method: 'POST',
+    body: JSON.stringify({ startsAt }),
+  }),
+  conciergeCallAccess: (id) => apiCall(`/api/billing/concierge/bookings/${id}/call`, { method: 'POST' }),
+  conciergeBookingSlots: (id, from, to) => apiCall(`/api/billing/concierge/bookings/${encodeURIComponent(id)}/slots?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
 };
 
 /* ----------------------------------------------------------------- audit --- */

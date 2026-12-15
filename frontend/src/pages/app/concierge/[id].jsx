@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import AppTopNav from '@/components/app/AppTopNav';
 import { ErrorState } from '@/components/app/AppStates';
-import { getConciergeCoach, buyConciergeHours, getMyConciergeBookings, markConciergeBookingScheduled, conciergeBookUrl, conciergeCad, conciergeDurationLabel, conciergeDurationPrice, initials, isCalendly } from '@/services/conciergeApi';
+import SlotPicker from '@/components/concierge/SlotPicker';
+import { getConciergeCoach, getConciergeSlots, buyConciergeHours, conciergeCad, conciergeDurationLabel, conciergeDurationPrice, initials } from '@/services/conciergeApi';
 
 export default function AppConciergeCoach() {
   const router = useRouter();
@@ -15,10 +16,9 @@ export default function AppConciergeCoach() {
   const [status, setStatus] = useState('loading');
   const [loadError, setLoadError] = useState(null);
   const [minutes, setMinutes] = useState(null);
-  const [bookings, setBookings] = useState([]);
-  const [bookingsLoaded, setBookingsLoaded] = useState(false);
+  const [startsAt, setStartsAt] = useState('');
+  const [slotsKey, setSlotsKey] = useState(0);
   const [buying, setBuying] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [payError, setPayError] = useState(null);
   const [pictureBroken, setPictureBroken] = useState(false);
 
@@ -26,9 +26,9 @@ export default function AppConciergeCoach() {
     if (!router.isReady) return;
     setCoach(null);
     setMinutes(null);
+    setStartsAt('');
     setPayError(null);
     setBuying(false);
-    setConfirming(false);
     setPictureBroken(false);
     setLoadError(null);
     if (!id) { setStatus('missing'); return; }
@@ -48,33 +48,24 @@ export default function AppConciergeCoach() {
     return () => { cancelled = true; };
   }, [router.isReady, id]);
 
-  useEffect(() => {
-    let cancelled = false;
-    getMyConciergeBookings()
-      .then((res) => { if (!cancelled) setBookings(res?.bookings || []); })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setBookingsLoaded(true); });
-    return () => { cancelled = true; };
-  }, []);
-
   const field = { background: 'var(--jb-v3-control)', color: 'var(--jb-v3-fg)', border: '1px solid var(--jb-v3-line)', borderRadius: 2, font: 'inherit' };
   const action = { font: 'inherit', fontWeight: 700, borderRadius: 2, padding: '10px 14px', cursor: 'pointer', textDecoration: 'none', display: 'inline-block' };
   const primaryAction = { ...action, color: 'var(--jb-v3-accent-ink)', background: 'var(--jb-v3-accent)', border: 'none' };
   const quietAction = { ...action, color: 'var(--jb-v3-fg)', background: 'var(--jb-v3-control)', border: '1px solid var(--jb-v3-line)' };
 
-  const openBooking = coach ? bookings.find((booking) => booking.counterpartId === coach.id && booking.status === 'unscheduled') : null;
+  const coachId = coach?.id;
   const selected = (coach?.durations || []).includes(minutes) ? minutes : (coach?.durations?.[0] ?? 0);
-
-  const reloadBookings = async () => {
-    const res = await getMyConciergeBookings();
-    setBookings(res?.bookings || []);
-  };
+  // SlotPicker reloads whenever loadSlots changes, so this is keyed on the coach and length only.
+  const loadSlots = useCallback(
+    (from, to) => getConciergeSlots(coachId, selected, from, to).then((res) => res?.slots || []),
+    [coachId, selected],
+  );
 
   const buy = async () => {
     setBuying(true);
     setPayError(null);
     try {
-      const result = await buyConciergeHours(coach.id, selected);
+      const result = await buyConciergeHours(coach.id, selected, startsAt);
       if (!result.url) throw new Error('Checkout is unavailable. Please try again.');
       window.location.assign(result.url);
     } catch (err) {
@@ -82,20 +73,9 @@ export default function AppConciergeCoach() {
       setPayError(/yourself/i.test(message)
         ? 'This concierge profile belongs to the account you are signed in with. Sign in as a different candidate to pay.'
         : message);
+      setStartsAt('');
+      setSlotsKey((key) => key + 1);
       setBuying(false);
-    }
-  };
-
-  const confirmBooked = async () => {
-    setConfirming(true);
-    setPayError(null);
-    try {
-      await markConciergeBookingScheduled(openBooking.id);
-      await reloadBookings();
-    } catch (err) {
-      setPayError(err?.message || 'Could not confirm that booking');
-    } finally {
-      setConfirming(false);
     }
   };
 
@@ -153,27 +133,27 @@ export default function AppConciergeCoach() {
                   {(coach.durations || []).map((m) => <li key={m}>{conciergeDurationLabel(m)} · CA${conciergeCad(conciergeDurationPrice(coach.hourlyRate, m))}</li>)}
                 </ul>
               </div>
-              {openBooking?.scheduledAt ? (
-                <p style={{ margin: 0, fontSize: 14 }}>You confirmed this booking. It stays refundable until the calendar sends a start and end. A session with no end time is not in the monthly payout.</p>
-              ) : openBooking ? (
-                <>
-                  <p style={{ margin: 0, fontSize: 14 }}>Book the session you already paid for before buying another. One open booking at a time.</p>
-                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                    {openBooking.durationUrl ? <a href={conciergeBookUrl(openBooking.durationUrl, openBooking.id)} style={primaryAction}>Book this time</a> : null}
-                    {openBooking.durationUrl && !isCalendly(openBooking.durationUrl) ? <button type="button" onClick={confirmBooked} disabled={confirming} style={quietAction}>{confirming ? 'Saving…' : 'I booked this time'}</button> : null}
-                  </div>
-                </>
-              ) : !bookingsLoaded ? null : (
-                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--jb-v3-fg-2)', fontSize: 13 }}>
-                    Duration
-                    <select aria-label="Session length" value={selected || ''} onChange={(event) => setMinutes(Number(event.target.value))} style={{ ...field, padding: '8px 10px' }}>
-                      {(coach.durations || []).map((m) => <option key={m} value={m}>{conciergeDurationLabel(m)} · CA${conciergeCad(conciergeDurationPrice(coach.hourlyRate, m))}</option>)}
-                    </select>
-                  </label>
-                  <button type="button" onClick={buy} disabled={buying || !(coach.durations || []).length} style={primaryAction}>{buying ? 'Opening checkout…' : `Pay CA$${conciergeCad(conciergeDurationPrice(coach.hourlyRate, selected))}`}</button>
-                </div>
-              )}
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--jb-v3-fg-2)', fontSize: 13 }}>
+                  Duration
+                  <select aria-label="Session length" value={selected || ''} onChange={(event) => { setMinutes(Number(event.target.value)); setStartsAt(''); }} style={{ ...field, padding: '8px 10px' }}>
+                    {(coach.durations || []).map((m) => <option key={m} value={m}>{conciergeDurationLabel(m)} · CA${conciergeCad(conciergeDurationPrice(coach.hourlyRate, m))}</option>)}
+                  </select>
+                </label>
+              </div>
+              {(coach.durations || []).length ? (
+                <SlotPicker key={slotsKey} loadSlots={loadSlots} value={startsAt} onChange={setStartsAt} disabled={buying} />
+              ) : null}
+              {startsAt ? (
+                <p style={{ margin: 0, fontSize: 14 }}>
+                  Chosen time: {new Date(startsAt).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                </p>
+              ) : null}
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <button type="button" onClick={buy} disabled={buying || !startsAt || !(coach.durations || []).length} style={primaryAction}>
+                  {buying ? 'Opening checkout…' : `Pay CA$${conciergeCad(conciergeDurationPrice(coach.hourlyRate, selected))} and book`}
+                </button>
+              </div>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                 <Link href={`/app/messages?coach=${coach.id}`} style={quietAction}>Message</Link>
               </div>

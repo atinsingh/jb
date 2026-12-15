@@ -105,23 +105,18 @@ test('settings publishes a concierge profile only once its checklist is complete
   await panel.getByLabel(/^Bio/).fill('I help early-career teams hire well with structured interviews, clear role scopes, and honest feedback on every application.');
   await panel.getByLabel('Specialties', { exact: true }).fill('Resume reviews, Interview prep');
   await panel.getByLabel('Hourly rate (CAD)', { exact: true }).fill('75');
-  await panel.getByLabel('Calendar link', { exact: true }).fill('https://calendly.com/coach/intro');
-  await panel.getByRole('button', { name: 'Add a duration' }).click();
-  await panel.getByLabel('Duration', { exact: true }).selectOption('60');
-  await panel.getByLabel('Calendar link', { exact: true }).fill('https://meet.google.com/abc-defg-hij');
-  await panel.getByRole('button', { name: 'Add a duration' }).click();
-  await expect(panel.getByRole('button', { name: 'Update', exact: true })).toHaveCount(2);
-  await expect(panel.getByRole('button', { name: 'Delete' })).toHaveCount(2);
+  await panel.getByRole('checkbox', { name: '30 min', exact: true }).check();
+  await panel.getByRole('button', { name: 'Add hours on Monday' }).click();
+  await expect(panel.getByLabel('Monday start', { exact: true })).toHaveValue('09:00');
+  await expect(panel.getByLabel('Monday end', { exact: true })).toHaveValue('17:00');
   await expect(publish).toBeEnabled();
   await publish.check();
   await panel.getByRole('button', { name: 'Save concierge profile' }).click();
   await expect(panel.getByRole('status')).toHaveText('Concierge profile saved.');
   await expect.poll(() => saved?.conciergeProfile).toMatchObject({
     published: true, specialties: ['Resume reviews', 'Interview prep'], hourlyRate: 75,
-    durations: [
-      { minutes: 30, url: 'https://calendly.com/coach/intro' },
-      { minutes: 60, url: 'https://meet.google.com/abc-defg-hij' },
-    ],
+    durations: [30],
+    weeklyHours: [{ day: 1, start: '09:00', end: '17:00' }],
   });
   expect(typeof saved.conciergeProfile.hourlyRate).toBe('number');
 });
@@ -230,4 +225,29 @@ test('one employer can post jobs for different companies without a company profi
   } finally {
     for (const id of jobs) await api.del(`/api/employer/jobs/${id}`, employerUser.token);
   }
+});
+
+test('a booking that can be joined opens the call and shows why video is unavailable', async ({ page, guards }) => {
+  guards.allowFailures('/api/billing/concierge/bookings/booking-join/call'); // the call endpoint is rejected on purpose
+  guards.allowConsoleErrors(); // and the browser logs that rejected request
+  const startsAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+  const endsAt = new Date(Date.now() + 35 * 60 * 1000).toISOString();
+  await page.route('**/api/employer/billing/concierge/bookings', (route) => route.fulfill({ json: {
+    owedShareCents: 0, pendingShareCents: 0, lastPayout: null,
+    bookings: [{
+      id: 'booking-join', minutes: 30, counterpartId: 'candidate-join', counterpartName: 'Casey Candidate',
+      status: 'scheduled', startsAt, endsAt, phase: 'scheduled', canCancel: false, canReschedule: false,
+      canJoin: true, canReportMissed: false, shareCents: 1000, amountCents: 1500, feeCents: 500, paidOutAt: null,
+    }],
+  } }));
+  let callRequests = 0;
+  await page.route('**/api/billing/concierge/bookings/booking-join/call', (route) => {
+    if (route.request().method() === 'POST') callRequests += 1;
+    return route.fulfill({ status: 503, json: { message: 'Video calls are not set up yet' } });
+  });
+  await page.goto('/employer/bookings');
+  await page.getByRole('button', { name: 'Join call', exact: true }).click();
+  const call = page.getByRole('region', { name: 'Session with Casey Candidate' });
+  await expect(call.getByRole('alert')).toHaveText('Video calls are not set up yet');
+  expect(callRequests).toBeGreaterThan(0); // dev StrictMode runs the join effect twice
 });

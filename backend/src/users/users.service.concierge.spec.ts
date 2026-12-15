@@ -17,7 +17,9 @@ const validConcierge = {
   hourlyRate: 150,
   languages: ['English'],
   timezone: 'America/Toronto',
-  durations: [{ minutes: 60, url: 'https://calendly.com/coach/60' }],
+  durations: [30, 60],
+  weeklyHours: [{ day: 1, start: '09:00', end: '12:00' }, { day: 3, start: '13:00', end: '17:00' }],
+  dateOverrides: [{ date: '2027-01-11', windows: [] }, { date: '2027-01-13', windows: [{ start: '10:00', end: '11:00' }] }],
 };
 
 describe('UsersService (concierge profile)', () => {
@@ -79,11 +81,35 @@ describe('UsersService (concierge profile)', () => {
     );
   });
 
-  it('rejects a duration link that is not Calendly or Google', async () => {
+  // JOB-172: the concierge gives lengths and a weekly schedule instead of calendar links.
+  it('rejects a length that is not a 15-minute step', async () => {
     await expect(service.updateProfile('user-1', {
-      conciergeProfile: { ...validConcierge, durations: [{ minutes: 30, url: 'https://zoom.us/j/1' }] },
-    } as any)).rejects.toThrow(/Calendly or Google/);
+      conciergeProfile: { ...validConcierge, durations: [20] },
+    } as any)).rejects.toThrow(/15-minute/);
     expect(userModel.findByIdAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('rejects a schedule with overlapping hours or an unknown time zone', async () => {
+    await expect(service.updateProfile('user-1', {
+      conciergeProfile: { ...validConcierge, weeklyHours: [{ day: 1, start: '09:00', end: '12:00' }, { day: 1, start: '11:00', end: '13:00' }] },
+    } as any)).rejects.toThrow(/overlap/i);
+    await expect(service.updateProfile('user-1', {
+      conciergeProfile: { ...validConcierge, timezone: 'Mars/Olympus' },
+    } as any)).rejects.toThrow(/time zone/i);
+    expect(userModel.findByIdAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('rejects publishing without weekly hours', async () => {
+    await expect(service.updateProfile('user-1', {
+      conciergeProfile: { ...validConcierge, weeklyHours: [] },
+    } as any)).rejects.toThrow(/weekly hours/i);
+    expect(userModel.findByIdAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('saves an unpublished draft schedule while it is still empty', async () => {
+    const draft = { ...validConcierge, published: false, durations: [], weeklyHours: [] };
+    await service.updateProfile('user-1', { conciergeProfile: draft } as any);
+    expect(userModel.findByIdAndUpdate).toHaveBeenCalled();
   });
 
   describe('UpdateProfileDto validation of conciergeProfile', () => {
@@ -93,6 +119,15 @@ describe('UsersService (concierge profile)', () => {
     it('accepts a valid nested concierge profile', async () => {
       const errors = await validate(toDto(validConcierge));
       expect(errors).toHaveLength(0);
+    });
+
+    it('rejects a malformed weekly window and date change', async () => {
+      const day = await validate(toDto({ ...validConcierge, weeklyHours: [{ day: 9, start: '09:00', end: '10:00' }] }));
+      expect(day.length).toBeGreaterThan(0);
+      const time = await validate(toDto({ ...validConcierge, weeklyHours: [{ day: 1, start: '9am', end: '10:00' }] }));
+      expect(time.length).toBeGreaterThan(0);
+      const date = await validate(toDto({ ...validConcierge, dateOverrides: [{ date: '11/01/2027', windows: [] }] }));
+      expect(date.length).toBeGreaterThan(0);
     });
 
     it('rejects an hourly rate below the minimum', async () => {

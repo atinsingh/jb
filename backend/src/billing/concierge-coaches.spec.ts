@@ -8,7 +8,7 @@ describe('BillingService.listPayableConcierges pictures', () => {
   const coach = (overrides: Record<string, unknown>) => ({
     _id: { toString: () => String(overrides.id) },
     name: 'Coach',
-    conciergeProfile: { published: true, hourlyRate: 120, durations: [{ minutes: 60, url: 'https://calendly.com/coach/60' }] },
+    conciergeProfile: { published: true, hourlyRate: 120, durations: [60] },
     ...overrides,
   });
 
@@ -79,7 +79,7 @@ describe('BillingService.getPayableConcierge', () => {
     conciergeProfile: {
       published: true, headline: 'Staff engineer', bio: 'Long bio about mentoring engineers.',
       specialties: ['System design'], yearsExperience: 12, hourlyRate: 120, languages: ['English'],
-      timezone: 'America/Toronto', durations: [{ minutes: 60, url: 'https://calendly.com/ada/60' }],
+      timezone: 'America/Toronto', durations: [60],
     },
   };
 

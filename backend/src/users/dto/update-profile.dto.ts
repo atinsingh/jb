@@ -15,17 +15,38 @@ import {
   ArrayMaxSize,
   ValidateNested,
 } from 'class-validator';
+import {
+  CONCIERGE_DATE_PATTERN,
+  CONCIERGE_TIME_PATTERN,
+} from '../../billing/concierge-availability';
 
-export class ConciergeDurationDto {
-  @IsInt()
-  @Min(15)
-  @Max(480)
-  minutes: number;
+export class ConciergeWindowDto {
+  @IsString()
+  @Matches(CONCIERGE_TIME_PATTERN)
+  start: string;
 
   @IsString()
-  @MaxLength(500)
-  @Matches(/^https?:\/\/(?:www\.)?(?:calendly\.com|meet\.google\.com|calendar\.google\.com|calendar\.app\.google)(?:\/[^\s"'<>]*)?$/i)
-  url: string;
+  @Matches(CONCIERGE_TIME_PATTERN)
+  end: string;
+}
+
+export class ConciergeWeeklyWindowDto extends ConciergeWindowDto {
+  @IsInt()
+  @Min(0)
+  @Max(6)
+  day: number;
+}
+
+export class ConciergeDateOverrideDto {
+  @IsString()
+  @Matches(CONCIERGE_DATE_PATTERN)
+  date: string;
+
+  @IsArray()
+  @ArrayMaxSize(8)
+  @ValidateNested({ each: true })
+  @Type(() => ConciergeWindowDto)
+  windows: ConciergeWindowDto[];
 }
 
 export class ConciergeProfileDto {
@@ -76,10 +97,23 @@ export class ConciergeProfileDto {
 
   @IsArray()
   @ArrayMaxSize(32)
-  @ValidateNested({ each: true })
-  @Type(() => ConciergeDurationDto)
+  @IsInt({ each: true })
   @IsOptional()
-  durations?: ConciergeDurationDto[];
+  durations?: number[];
+
+  @IsArray()
+  @ArrayMaxSize(28)
+  @ValidateNested({ each: true })
+  @Type(() => ConciergeWeeklyWindowDto)
+  @IsOptional()
+  weeklyHours?: ConciergeWeeklyWindowDto[];
+
+  @IsArray()
+  @ArrayMaxSize(120)
+  @ValidateNested({ each: true })
+  @Type(() => ConciergeDateOverrideDto)
+  @IsOptional()
+  dateOverrides?: ConciergeDateOverrideDto[];
 }
 
 export class UpdateProfileDto {
