@@ -225,7 +225,7 @@ function Wait-LiveKitMediaIp {
   while ((Get-Date) -lt $deadline) {
     $raw = & kubectl get service livekit-media -n $Namespace -o 'jsonpath={.status.loadBalancer.ingress[*].ip}'
     if ($LASTEXITCODE -ne 0) { throw 'Could not read the LiveKit media service.' }
-    $ip = ([string]$raw).Trim() # empty output (still provisioning) is $null
+    $ip = "$raw".Trim() # PS 5.1: [string] of empty native output is $null, interpolation gives ""
     if ($ip -match '^\d{1,3}(?:\.\d{1,3}){3}$') { return $ip }
     Start-Sleep -Seconds 10
   }
