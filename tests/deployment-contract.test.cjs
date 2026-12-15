@@ -332,3 +332,28 @@ test('LiveKit keys are either both set or both left to the deploy', () => {
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('deploy env reader unquotes values like dotenv, so Secrets match what the backend used to read', () => {
+  const temp = mkdtempSync(join(tmpdir(), 'jobocate-envmap-'));
+  const envFile = join(temp, 'quoted.env');
+  writeFileSync(envFile, ['A="mongodb+srv://u:p@h/db"', "B='single'", 'C=plain', 'D="keeps \'inner\' quotes"', 'E="unbalanced', ''].join('\n'));
+  try {
+    const script = [
+      '$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:DEPLOY_SCRIPT, [ref]$null, [ref]$null)',
+      "$fn = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Read-EnvMap' }, $true) | Select-Object -First 1",
+      '. ([scriptblock]::Create($fn.Extent.Text))',
+      '$m = Read-EnvMap $env:ENV_FILE',
+      "'A','B','C','D','E' | ForEach-Object { '{0}|{1}' -f $_, $m[$_] }",
+    ].join('; ');
+    // Paths travel by env so spaces or metacharacters in them cannot break the -Command string.
+    const result = spawnSync('powershell.exe', ['-NoProfile', '-Command', script], {
+      encoding: 'utf8',
+      env: { ...process.env, DEPLOY_SCRIPT: join(root, 'scripts', 'deploy-production.ps1'), ENV_FILE: envFile },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const lines = result.stdout.trim().split(/\r?\n/);
+    assert.deepEqual(lines, ['A|mongodb+srv://u:p@h/db', 'B|single', 'C|plain', "D|keeps 'inner' quotes", 'E|"unbalanced']);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});

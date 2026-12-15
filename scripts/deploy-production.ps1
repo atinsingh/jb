@@ -38,7 +38,11 @@ function Read-EnvMap([string]$Path) {
     if ($line -match '^\s*#' -or $line -match '^\s*$') { continue }
     $match = [regex]::Match($line, '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$')
     if (-not $match.Success) { throw "Invalid env line in ${Path}: $line" }
-    $result[$match.Groups[1].Value] = $match.Groups[2].Value.Trim()
+    $value = $match.Groups[2].Value.Trim()
+    # Unquote like dotenv: these values now reach pods via a Secret, not dotenv.
+    # shortcut: no \n escape expansion inside double quotes, add it if a value ever needs one.
+    if ($value -match '^(["''`])(.*)\1$') { $value = $Matches[2] }
+    $result[$match.Groups[1].Value] = $value
   }
   return $result
 }
