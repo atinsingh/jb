@@ -151,3 +151,11 @@ test('a joinable booking opens the call, and a failed join shows the reason', as
   await page.getByRole('button', { name: 'Join call' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Video calls are not set up yet' })).toBeVisible();
 });
+
+// JOB-172: the in-site call needs the camera and microphone, so the page must not block them.
+test('the concierge page lets its own origin use the camera and microphone', async ({ page }) => {
+  const response = await page.request.get('/app/concierge');
+  const policy = response.headers()['permissions-policy'] ?? '';
+  expect(policy).toContain('camera=(self)');
+  expect(policy).toContain('microphone=(self)');
+});

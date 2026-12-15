@@ -1,0 +1,100 @@
+# Contains the LiveKit API secret. The deploy script renders this to a temp file, applies it, and deletes the file.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: livekit-config
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: livekit
+    app.kubernetes.io/part-of: jobocate
+type: Opaque
+stringData:
+  livekit.yaml: |
+    port: 7880
+    rtc:
+      tcp_port: 7881
+      udp_port: 7882
+      use_external_ip: false
+      node_ip: __LIVEKIT_NODE_IP__
+    keys:
+      __LIVEKIT_API_KEY__: __LIVEKIT_API_SECRET__
+    logging:
+      level: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: livekit
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: livekit
+    app.kubernetes.io/part-of: jobocate
+spec:
+  replicas: 1
+  # One UDP port: a rolling update would leave two pods competing for it.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: livekit
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: livekit
+        app.kubernetes.io/part-of: jobocate
+      annotations:
+        # Changing the key, secret or node IP changes this hash, which restarts the pod with the new config.
+        jobocate.com/livekit-config: __LIVEKIT_CONFIG_HASH__
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: livekit
+          image: livekit/livekit-server:v1.13.11@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20
+          imagePullPolicy: IfNotPresent
+          args: ["--config", "/etc/livekit/livekit.yaml"]
+          ports:
+            - name: http
+              containerPort: 7880
+              protocol: TCP
+            - name: rtc-tcp
+              containerPort: 7881
+              protocol: TCP
+            - name: rtc-udp
+              containerPort: 7882
+              protocol: UDP
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/livekit
+              readOnly: true
+      volumes:
+        - name: config
+          secret:
+            secretName: livekit-config

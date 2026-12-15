@@ -19,6 +19,8 @@ $RepoRoot = Split-Path $PSScriptRoot -Parent
 if (-not $ProductionEnvFile) { $ProductionEnvFile = Join-Path $RepoRoot '.env.production' }
 if (-not $RenderDirectory) { $RenderDirectory = Join-Path $RepoRoot '.deploy-state/rendered' }
 $TemplateFile = Join-Path $RepoRoot 'deploy/kubernetes/jobocate.template.yaml'
+$LiveKitNetworkTemplate = Join-Path $RepoRoot 'deploy/kubernetes/livekit-network.template.yaml'
+$LiveKitTemplate = Join-Path $RepoRoot 'deploy/kubernetes/livekit.template.yaml'
 
 function Assert-Command([string]$Name) {
   if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
@@ -96,6 +98,54 @@ function Render-Manifest(
   return $path
 }
 
+function Write-RenderedTemplate([string]$TemplatePath, [hashtable]$Replacements, [string]$OutputPath) {
+  $text = Get-Content -LiteralPath $TemplatePath -Raw
+  foreach ($entry in $Replacements.GetEnumerator()) {
+    $text = $text.Replace([string]$entry.Key, [string]$entry.Value)
+  }
+  if ($text -match '__[A-Z_]+__') { throw "The rendered $(Split-Path $TemplatePath -Leaf) still contains template tokens." }
+  [IO.File]::WriteAllText($OutputPath, $text, (New-Object Text.UTF8Encoding($false)))
+  return $OutputPath
+}
+
+function Render-LiveKitNetwork {
+  New-Item -ItemType Directory -Path $RenderDirectory -Force | Out-Null
+  return Write-RenderedTemplate $LiveKitNetworkTemplate @{ '__NAMESPACE__' = $Namespace } (Join-Path $RenderDirectory 'livekit-network.yaml')
+}
+
+# Contains the API secret: the caller must delete the returned file.
+function Render-LiveKit([string]$NodeIp) {
+  $configInput = "$($backendEnv.LIVEKIT_API_KEY):$($backendEnv.LIVEKIT_API_SECRET):$NodeIp"
+  $sha = [Security.Cryptography.SHA256]::Create()
+  $configHash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($configInput)) | ForEach-Object { $_.ToString('x2') })
+  $replacements = @{
+    '__NAMESPACE__' = $Namespace
+    '__LIVEKIT_NODE_IP__' = $NodeIp
+    '__LIVEKIT_API_KEY__' = $backendEnv.LIVEKIT_API_KEY
+    '__LIVEKIT_API_SECRET__' = $backendEnv.LIVEKIT_API_SECRET
+    '__LIVEKIT_CONFIG_HASH__' = $configHash.Substring(0, 16)
+  }
+  $path = [IO.Path]::GetTempFileName()
+  try {
+    return Write-RenderedTemplate $LiveKitTemplate $replacements $path
+  } catch {
+    Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    throw
+  }
+}
+
+function Wait-LiveKitMediaIp {
+  $deadline = (Get-Date).AddMinutes(10)
+  while ((Get-Date) -lt $deadline) {
+    $raw = & kubectl get service livekit-media -n $Namespace -o 'jsonpath={.status.loadBalancer.ingress[*].ip}'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read the LiveKit media service.' }
+    $ip = ([string]$raw).Trim() # empty output (still provisioning) is $null
+    if ($ip -match '^\d{1,3}(?:\.\d{1,3}){3}$') { return $ip }
+    Start-Sleep -Seconds 10
+  }
+  throw 'The LiveKit media load balancer did not receive a public IPv4 address within 10 minutes.'
+}
+
 function Ensure-DomainDnsSolver {
   $issuer = & kubectl get clusterissuer letsencrypt-prod -o json | ConvertFrom-Json
   if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the certificate issuer.' }
@@ -137,7 +187,8 @@ $backendKeys = @(
   'SMTP_PASSWORD', 'LITELLM_BASE_URL', 'LITELLM_MASTER_KEY',
   'RESUME_SANDBOX_DRIVER', 'AGENT_PLATFORM_URL', 'AGENT_PLATFORM_API_KEY',
   'DEFAULT_AUTOMATIC_MODEL_ALIAS', 'CANDIDATE_ATS_MAX_REVIEW_TURNS', 'STORAGE_DRIVER', 'S3_BUCKET', 'S3_REGION',
-  'S3_ENDPOINT', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'
+  'S3_ENDPOINT', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY',
+  'LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET'
 )
 Assert-RequiredKeys $frontendEnv $frontendKeys 'Frontend production env'
 Assert-RequiredKeys $backendEnv $backendKeys 'Backend production env'
@@ -165,6 +216,15 @@ if ($frontendEnv.NEXT_PUBLIC_API_URL.TrimEnd('/') -ne "https://$Domain") {
 if ($backendEnv.FRONTEND_URL.TrimEnd('/') -ne "https://$Domain") {
   throw "FRONTEND_URL must be https://$Domain."
 }
+if ($backendEnv.LIVEKIT_URL.TrimEnd('/') -ne "wss://$Domain") {
+  throw "LIVEKIT_URL must be wss://$Domain; the browser reaches LiveKit signalling through /rtc on this host."
+}
+if ($backendEnv.LIVEKIT_API_KEY -notmatch '^[A-Za-z0-9]{8,64}$') {
+  throw 'LIVEKIT_API_KEY must be 8 to 64 letters or digits.'
+}
+if ($backendEnv.LIVEKIT_API_SECRET -notmatch '^[A-Za-z0-9]{32,128}$') {
+  throw 'LIVEKIT_API_SECRET must be 32 to 128 letters or digits.'
+}
 if (-not $ValidateOnly) {
   Assert-SafeProductionValues $frontendEnv 'Frontend production env'
   Assert-SafeProductionValues $backendEnv 'Backend production env'
@@ -179,6 +239,12 @@ if ($ValidateOnly) {
   $backendImage = "$backendRepository@sha256:$('b' * 64)"
   $manifest = Render-Manifest $frontendImage $backendImage
   Invoke-Checked { kubectl apply --dry-run=client -f $manifest } 'Rendered Kubernetes manifest failed client validation.'
+  $liveKitNetworkManifest = Render-LiveKitNetwork
+  Invoke-Checked { kubectl apply --dry-run=client -f $liveKitNetworkManifest } 'Rendered LiveKit network manifest failed client validation.'
+  $liveKitSecret = Render-LiveKit '203.0.113.10'
+  try {
+    Invoke-Checked { kubectl apply --dry-run=client -f $liveKitSecret } 'Rendered LiveKit manifest failed client validation.'
+  } finally { Remove-Item -LiteralPath $liveKitSecret -Force -ErrorAction SilentlyContinue }
   Write-Host "Deployment contract is valid: $manifest" -ForegroundColor Green
   exit 0
 }
@@ -283,6 +349,16 @@ if ($previousFrontend -match $pinnedImagePattern -and $previousBackend -match $p
 } else {
   Write-Warning 'No complete digest-pinned Jobocate release exists yet; this first deployment has no previous release to restore.'
 }
+
+$liveKitNetworkManifest = Render-LiveKitNetwork
+Invoke-Checked { kubectl apply -f $liveKitNetworkManifest } 'Could not apply the LiveKit network services.'
+$liveKitNodeIp = Wait-LiveKitMediaIp
+$liveKitSecret = Render-LiveKit $liveKitNodeIp
+try {
+  # Server-side apply: a client-side apply would copy the secret into the last-applied-configuration annotation.
+  Invoke-Checked { kubectl apply --server-side --force-conflicts -f $liveKitSecret } 'Could not apply the LiveKit server.'
+} finally { Remove-Item -LiteralPath $liveKitSecret -Force -ErrorAction SilentlyContinue }
+Invoke-Checked { kubectl rollout status deployment/livekit -n $Namespace --timeout=5m } 'LiveKit rollout did not become ready.'
 
 Invoke-Checked { kubectl apply -f $manifest } 'Kubernetes apply failed.'
 Invoke-Checked { kubectl rollout status deployment/jobocate-backend -n $Namespace --timeout=10m } 'Backend rollout did not become ready.'

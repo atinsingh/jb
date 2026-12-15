@@ -236,6 +236,13 @@ spec:
                 name: jobocate-backend
                 port:
                   number: 8000
+          - path: /rtc
+            pathType: Prefix
+            backend:
+              service:
+                name: livekit
+                port:
+                  number: 7880
           - path: /
             pathType: Prefix
             backend:
