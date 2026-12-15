@@ -25,6 +25,9 @@ spec:
       labels:
         app.kubernetes.io/name: jobocate-backend
         app.kubernetes.io/part-of: jobocate
+      annotations:
+        # Changing the backend Secret or LiveKit keys changes this hash, which restarts the pods with the new values.
+        jobocate.com/env-hash: "__BACKEND_ENV_HASH__"
     spec:
       terminationGracePeriodSeconds: 60
       imagePullSecrets:
@@ -43,6 +46,12 @@ spec:
           ports:
             - name: http
               containerPort: 8000
+          # Secrets come from Kubernetes; the literal env below wins over these.
+          envFrom:
+            - secretRef:
+                name: jobocate-backend-env
+            - secretRef:
+                name: livekit-keys
           env:
             - name: NODE_ENV
               value: production

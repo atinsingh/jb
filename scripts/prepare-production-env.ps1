@@ -2,7 +2,7 @@
 param(
   [string]$SourceFile,
   [string]$FrontendOutput,
-  [string]$BackendOutput
+  [string]$BackendOutput # Optional: backend secrets go to the Kubernetes Secret, not an image file.
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,7 +10,6 @@ Set-StrictMode -Version Latest
 $RepoRoot = Split-Path $PSScriptRoot -Parent
 if (-not $SourceFile) { $SourceFile = Join-Path $RepoRoot '.env.production' }
 if (-not $FrontendOutput) { $FrontendOutput = Join-Path $RepoRoot 'frontend/.env.production' }
-if (-not $BackendOutput) { $BackendOutput = Join-Path $RepoRoot 'backend/.env.production' }
 if (-not (Test-Path -LiteralPath $SourceFile -PathType Leaf)) { throw "Missing production env file: $SourceFile" }
 
 $public = [Collections.Generic.List[string]]::new()
@@ -27,5 +26,5 @@ if ($public.Count -eq 0) { throw 'No NEXT_PUBLIC_* values were found.' }
 if ($private.Count -eq 0) { throw 'No backend-only values were found.' }
 
 [IO.File]::WriteAllLines($FrontendOutput, $public, (New-Object Text.UTF8Encoding($false)))
-[IO.File]::WriteAllLines($BackendOutput, $private, (New-Object Text.UTF8Encoding($false)))
-Write-Host 'Prepared image-specific production env files.' -ForegroundColor Green
+if ($BackendOutput) { [IO.File]::WriteAllLines($BackendOutput, $private, (New-Object Text.UTF8Encoding($false))) }
+Write-Host 'Prepared production env files.' -ForegroundColor Green

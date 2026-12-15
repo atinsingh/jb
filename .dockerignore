@@ -11,6 +11,5 @@ backend/uploads
 packages/**/dist
 .env
 .env.*
-!backend/.env.production
 *.log
 

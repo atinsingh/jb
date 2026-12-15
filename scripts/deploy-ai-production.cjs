@@ -18,9 +18,16 @@ function run(cmd,args,input,{quiet=false}={}) {
   return result.stdout||'';
 }
 function apply(data){run('kubectl',['apply','-f','-'],typeof data==='string'?data:JSON.stringify(data));}
+// Server-side apply, then drop last-applied-configuration so the value is not copied into an annotation.
+function applySecret(data){
+  const result=spawnSync('kubectl',['apply','--server-side','--force-conflicts','--field-manager=jobocate-deploy','-f','-'],{cwd:root,input:JSON.stringify(data),encoding:'utf8',maxBuffer:32*1024*1024,stdio:['pipe','pipe','pipe']});
+  if(result.status!==0)throw Error(`kubectl apply Secret ${data.metadata.name} failed (diagnostics withheld for credential safety)`);
+  spawnSync('kubectl',['annotate','secret',data.metadata.name,'-n',data.metadata.namespace,'kubectl.kubernetes.io/last-applied-configuration-'],{cwd:root,stdio:'ignore'});
+}
 function secret(name,keys){
-  const stringData=Object.fromEntries(keys.map(k=>{if(!values[k])throw Error(`Set ${k} in .env.production`);return[k,values[k]];}));
-  apply({apiVersion:'v1',kind:'Secret',metadata:{name,namespace},type:'Opaque',stringData});
+  // Base64 data (not string data): server-side apply only prunes keys it owns under data.
+  const data=Object.fromEntries(keys.map(k=>{if(!values[k])throw Error(`Set ${k} in .env.production`);return[k,Buffer.from(values[k],'utf8').toString('base64')];}));
+  applySecret({apiVersion:'v1',kind:'Secret',metadata:{name,namespace},type:'Opaque',data});
 }
 function image(repository,dockerfile,context,provided){
   if(provided){if(!/@sha256:[a-f0-9]{64}$/.test(provided))throw Error('Use an immutable image digest');return provided;}
@@ -60,7 +67,7 @@ function main(){
   if(validateOnly){run('kubectl',['apply','--dry-run=client','-f','-'],manifest);console.log('AI manifest valid; no MongoDB or Postgres workloads.');return;}
   apply({apiVersion:'v1',kind:'Namespace',metadata:{name:`${namespace}-sandboxes`,labels:{'pod-security.kubernetes.io/enforce':'restricted','pod-security.kubernetes.io/enforce-version':'v1.34'}}});
   const pullSecret=JSON.parse(run('kubectl',['get','secret',`registry-${registry}`,'-n',namespace,'-o','json'],undefined,{quiet:true}));
-  apply({apiVersion:'v1',kind:'Secret',metadata:{name:`registry-${registry}`,namespace:`${namespace}-sandboxes`},type:pullSecret.type,data:pullSecret.data});
+  applySecret({apiVersion:'v1',kind:'Secret',metadata:{name:`registry-${registry}`,namespace:`${namespace}-sandboxes`},type:pullSecret.type,data:pullSecret.data});
   apply(prepull[0]);
   run('kubectl',['rollout','status','daemonset/jobocate-sandbox-image-prepull','-n',namespace,'--timeout=20m']);
   values.RESUME_SANDBOX_IMAGE=sandboxImage;

@@ -1,11 +1,60 @@
 const assert = require('node:assert/strict');
-const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 
 const root = resolve(__dirname, '..');
+
+const baseProductionEnv = [
+  'NEXT_PUBLIC_API_URL=https://jobocate.com',
+  'NEXT_PUBLIC_SUPABASE_URL=https://project.supabase.co',
+  'NEXT_PUBLIC_SUPABASE_ANON_KEY=public-anon-key',
+  'NODE_ENV=production',
+  'PORT=8000',
+  'MONGODB_URI=mongodb+srv://user:pass@db.example/jobocate',
+  'SUPABASE_URL=https://project.supabase.co',
+  'SUPABASE_JWKS_URL=https://project.supabase.co/auth/v1/.well-known/jwks.json',
+  'SUPABASE_SERVICE_ROLE_KEY=server-only-key',
+  'FRONTEND_URL=https://jobocate.com',
+  'RESUME_SHARE_SECRET=resume-secret',
+  'STRIPE_SECRET_KEY=sk_test_example',
+  'STRIPE_WEBHOOK_SECRET=whsec_example',
+  'SMTP_HOST=smtp.example.test',
+  'SMTP_USER=mailer',
+  'SMTP_PASSWORD=mail-secret',
+  'LITELLM_BASE_URL=https://litellm.example.test',
+  'LITELLM_MASTER_KEY=sk-litellm-example',
+  'RESUME_SANDBOX_DRIVER=agent-platform',
+  'AGENT_PLATFORM_URL=https://agents.example.test',
+  'AGENT_PLATFORM_API_KEY=agent-secret',
+  'DEFAULT_AUTOMATIC_MODEL_ALIAS=anthropic/claude-sonnet-4-6/low',
+  'CANDIDATE_ATS_MAX_REVIEW_TURNS=3',
+  'STORAGE_DRIVER=s3',
+  'S3_BUCKET=jobocate',
+  'S3_REGION=us-east-1',
+  'S3_ENDPOINT=https://project.storage.supabase.co/storage/v1/s3',
+  'S3_ACCESS_KEY_ID=s3-access',
+  'S3_SECRET_ACCESS_KEY=s3-secret',
+];
+
+const secretValues = [
+  'server-only-key', 'sk_test_example', 'whsec_example', 'mail-secret',
+  'sk-litellm-example', 'agent-secret', 's3-secret', 'pass@db.example',
+];
+
+function validateProductionEnv(directory, lines) {
+  mkdirSync(directory, { recursive: true });
+  const envFile = join(directory, 'production.env');
+  writeFileSync(envFile, lines.join('\n'));
+  return spawnSync(
+    'powershell.exe',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(root, 'scripts', 'deploy-production.ps1'),
+      '-ValidateOnly', '-ProductionEnvFile', envFile, '-RenderDirectory', join(directory, 'rendered')],
+    { cwd: root, encoding: 'utf8' },
+  );
+}
 
 test('domain TLS uses the existing DigitalOcean DNS solver without changing other domain rules', () => {
   const script = readFileSync(join(root, 'scripts/deploy-production.ps1'), 'utf8');
@@ -69,41 +118,7 @@ test('production deployment defaults to apex jobocate.com with same-origin API r
   const backendEnv = join(temp, 'prepared-backend.env');
   const renderDir = join(temp, 'rendered');
 
-  writeFileSync(
-    productionEnv,
-    [
-      'NEXT_PUBLIC_API_URL=https://jobocate.com',
-      'NEXT_PUBLIC_SUPABASE_URL=https://project.supabase.co',
-      'NEXT_PUBLIC_SUPABASE_ANON_KEY=public-anon-key',
-      'NODE_ENV=production',
-      'PORT=8000',
-      'MONGODB_URI=mongodb+srv://user:pass@db.example/jobocate',
-      'SUPABASE_URL=https://project.supabase.co',
-      'SUPABASE_JWKS_URL=https://project.supabase.co/auth/v1/.well-known/jwks.json',
-      'SUPABASE_SERVICE_ROLE_KEY=server-only-key',
-      'FRONTEND_URL=https://jobocate.com',
-      'RESUME_SHARE_SECRET=resume-secret',
-      'STRIPE_SECRET_KEY=sk_test_example',
-      'STRIPE_WEBHOOK_SECRET=whsec_example',
-      'SMTP_HOST=smtp.example.test',
-      'SMTP_USER=mailer',
-      'SMTP_PASSWORD=mail-secret',
-      'LITELLM_BASE_URL=https://litellm.example.test',
-      'LITELLM_MASTER_KEY=sk-litellm-example',
-      'RESUME_SANDBOX_DRIVER=agent-platform',
-      'AGENT_PLATFORM_URL=https://agents.example.test',
-      'AGENT_PLATFORM_API_KEY=agent-secret',
-      'DEFAULT_AUTOMATIC_MODEL_ALIAS=anthropic/claude-sonnet-4-6/low',
-      'CANDIDATE_ATS_MAX_REVIEW_TURNS=3',
-      'STORAGE_DRIVER=s3',
-      'S3_BUCKET=jobocate',
-      'S3_REGION=us-east-1',
-      'S3_ENDPOINT=https://project.storage.supabase.co/storage/v1/s3',
-      'S3_ACCESS_KEY_ID=s3-access',
-      'S3_SECRET_ACCESS_KEY=s3-secret',
-      '',
-    ].join('\n'),
-  );
+  writeFileSync(productionEnv, [...baseProductionEnv, ''].join('\n'));
 
   try {
     const prepared = spawnSync(
@@ -162,6 +177,20 @@ test('production deployment defaults to apex jobocate.com with same-origin API r
     assert.doesNotMatch(manifest, /kind: PersistentVolumeClaim/);
     assert.doesNotMatch(manifest, /mountPath: \/app\/uploads/);
     assert.doesNotMatch(manifest, /- name: uploads/);
+    assert.match(manifest, /secretRef:\s*\n\s*name: jobocate-backend-env/);
+    assert.match(manifest, /secretRef:\s*\n\s*name: livekit-keys/);
+    assert.match(manifest, /jobocate\.com\/env-hash: "[a-f0-9]{16}"/);
+
+    const livekit = readFileSync(join(renderDir, 'livekit.yaml'), 'utf8');
+    assert.match(livekit, /kind: ConfigMap/);
+    assert.match(livekit, /LIVEKIT_KEYS/);
+    assert.match(livekit, /secretKeyRef/);
+    assert.doesNotMatch(livekit, /^\s*keys:/m);
+    assert.doesNotMatch(livekit, /kind: Secret/);
+    for (const file of readdirSync(renderDir)) {
+      const text = readFileSync(join(renderDir, file), 'utf8');
+      for (const value of secretValues) assert.doesNotMatch(text, new RegExp(value), `${file} contains a secret value`);
+    }
 
     const kubectl = spawnSync(
       'kubectl',
@@ -269,4 +298,35 @@ test('AI manifest pre-pulls the pinned sandbox image on every node outside the s
   const waits = script.indexOf("'daemonset/jobocate-sandbox-image-prepull'");
   const cutover = script.indexOf("secret('jobocate-agent-platform'");
   assert.ok(waits > 0 && waits < cutover, 'the pre-pull finishes before the gateway is pointed at the new sandbox image');
+});
+
+test('backend secrets stay out of the image and secrets are applied server-side', () => {
+  const dockerfile = readFileSync(join(root, 'backend/Dockerfile'), 'utf8');
+  const dockerignore = readFileSync(join(root, '.dockerignore'), 'utf8');
+  const deployScript = readFileSync(join(root, 'scripts/deploy-production.ps1'), 'utf8');
+  const aiScript = readFileSync(join(root, 'scripts/deploy-ai-production.cjs'), 'utf8');
+  assert.doesNotMatch(dockerfile, /\.env\.production/);
+  assert.doesNotMatch(dockerignore, /!backend\/\.env\.production/);
+  assert.doesNotMatch(deployScript, /kubectl apply -f \$secretFile/);
+  assert.match(deployScript, /--server-side/);
+  assert.match(aiScript, /--server-side/);
+  // stringData is not tracked by server-side apply, so a key removed from .env.production would linger.
+  assert.doesNotMatch(deployScript, /stringData/);
+  assert.doesNotMatch(aiScript, /stringData/);
+  assert.match(aiScript, /last-applied-configuration-/);
+});
+
+test('LiveKit keys are either both set or both left to the deploy', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'jobocate-livekit-'));
+  try {
+    const onlyKey = validateProductionEnv(join(directory, 'only-key'), [...baseProductionEnv, 'LIVEKIT_API_KEY=abcdefgh12345678']);
+    assert.notEqual(onlyKey.status, 0);
+    assert.match(onlyKey.stdout + onlyKey.stderr, /Set both LIVEKIT_API_KEY and LIVEKIT_API_SECRET/);
+
+    const wrongUrl = validateProductionEnv(join(directory, 'wrong-url'), [...baseProductionEnv, 'LIVEKIT_URL=wss://example.com']);
+    assert.notEqual(wrongUrl.status, 0);
+    assert.match(wrongUrl.stdout + wrongUrl.stderr, /LIVEKIT_URL must be wss:\/\/jobocate\.com/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

@@ -20,12 +20,11 @@ not modify the existing `perfectum-prod` frontend/backend workloads.
 - An nginx ingress controller and the `letsencrypt-prod` cert-manager
   `ClusterIssuer` (both already exist on `perfectum-k8s`)
 
-The root production env and generated image-specific files are ignored by Git,
-and Docker prints neither file during the build. They are copied into the
-images because this is the requested packaging model. Anyone who can pull a
-backend image can extract its embedded configuration, and every secret rotation
-requires a new backend image. Moving server secrets to Kubernetes Secrets is a
-separate owner decision.
+The root production env and generated image-specific files are ignored by Git.
+Backend secrets are not in the images: the deploy applies them as the
+`jobocate-backend-env` Kubernetes Secret, and the backend pods read them from it.
+LiveKit keys are generated once into the `livekit-keys` Secret unless they are
+set in `.env.production`.
 
 `NEXT_PUBLIC_*` values are compiled into browser JavaScript and are public by
 definition. `scripts/prepare-production-env.ps1` writes only those values to
