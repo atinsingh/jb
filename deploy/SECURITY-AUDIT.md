@@ -77,3 +77,25 @@ After the deploy succeeds (because of finding 1):
    - Rotating `RESUME_SHARE_SECRET` invalidates existing résumé share links.
 4. Delete the old `jobocate-backend` tags from DOCR, then run registry garbage collection, so the images carrying the old values are gone.
 5. Run the AI deploy once more, so `jobocate-litellm` and `jobocate-agent-platform` are re-applied server-side and lose their plaintext annotations. Also rotate the AWS keys and the LiteLLM DB password, which sat in those annotations.
+
+## Deployment record — 2026-12-15
+
+Deployed from `5ea0631`. It took three fixes found during the rollout, each tested, `agy`-reviewed and committed:
+
+1. `1e38e0e`: the wait for the LiveKit load balancer IP crashed while the IP was still pending. Windows PowerShell 5.1 turns empty native output cast to `[string]` into `$null`. The site was not affected.
+2. `1faabe0`: LiveKit crash-looped, because the `livekit` Service makes Kubernetes inject `LIVEKIT_PORT=tcp://…`, which LiveKit reads as its port. Fixed with `enableServiceLinks: false`. The site was not affected.
+3. `5ea0631`: the backend failed to start because the quoted `MONGODB_URI` kept its quotes once it came from the Secret instead of dotenv. **The API was down for about 20 minutes** (`/health` returned 503). Service was restored by removing the quotes in the live Secret. The env reader now unquotes like dotenv, and all 56 production keys read identically to `dotenv.parse`.
+
+Verified live after the deploy:
+- site 200, `/health` 200, production smoke checks passed
+- the backend pod has no env file
+- `/rtc` reaches LiveKit
+- the backend's keys can create and delete a LiveKit room
+- LiveKit advertises the load balancer IP, and TCP 7881 is reachable from the internet
+- `Permissions-Policy` allows camera and microphone
+- `jobocate-backend-env`, `livekit-keys` and the registry secret carry no plaintext annotation copy
+
+Still open:
+- `jobocate-litellm` and `jobocate-agent-platform` keep their plaintext annotation until the AI deploy runs again.
+- The rotation steps above are still owed.
+- Production email has been disabled since at least 2026-09-30: `SMTP_SECURE=true` with port 587 fails the TLS handshake, and port 587 needs `SMTP_SECURE=false` (STARTTLS).
