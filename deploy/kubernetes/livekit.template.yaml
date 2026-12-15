@@ -44,6 +44,8 @@ spec:
         jobocate.com/livekit-config: __LIVEKIT_CONFIG_HASH__
     spec:
       terminationGracePeriodSeconds: 30
+      # The `livekit` Service would inject LIVEKIT_PORT=tcp://..., which livekit-server reads as its port.
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000

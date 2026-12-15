@@ -184,6 +184,8 @@ test('production deployment defaults to apex jobocate.com with same-origin API r
     const livekit = readFileSync(join(renderDir, 'livekit.yaml'), 'utf8');
     assert.match(livekit, /kind: ConfigMap/);
     assert.match(livekit, /LIVEKIT_KEYS/);
+    // The `livekit` Service would inject LIVEKIT_PORT=tcp://..., which livekit-server parses as its port and crashes.
+    assert.match(livekit, /enableServiceLinks: false/);
     assert.match(livekit, /secretKeyRef/);
     assert.doesNotMatch(livekit, /^\s*keys:/m);
     assert.doesNotMatch(livekit, /kind: Secret/);
