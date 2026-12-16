@@ -172,6 +172,10 @@ export class User {
   @Prop({ enum: ['FREE', 'PRO'], default: 'FREE' })
   currentPlanType?: PlanType;
 
+  // Internal accounts that keep Pro without a Stripe subscription; billing sync never downgrades them.
+  @Prop({ default: false })
+  complimentaryPro?: boolean;
+
   // Legacy package field (alias for currentPlanType)
   @Prop({ enum: ['free', 'pro', 'elite', 'interview'], default: 'free' })
   package?: string;

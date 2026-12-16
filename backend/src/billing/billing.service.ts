@@ -133,6 +133,10 @@ export class BillingService {
     currentPlan: 'FREE' | 'PRO';
   }> {
     const userId = user._id.toString();
+    if (user.complimentaryPro) {
+      if (user.currentPlanType !== 'PRO') await this.userModel.findByIdAndUpdate(user._id, { currentPlanType: 'PRO' });
+      return { subscription: await this.getUserSubscription(userId), currentPlan: 'PRO' };
+    }
     if (!user.stripeCustomerId) {
       return { subscription: await this.getUserSubscription(userId), currentPlan: 'FREE' };
     }
@@ -260,6 +264,7 @@ export class BillingService {
   }
 
   async createCheckoutSession(user: UserDocument, dto: CreateCheckoutSessionDto): Promise<{ sessionId: string; url: string }> {
+    if (user.complimentaryPro) throw new BadRequestException('This account already has complimentary Pro access');
     const plan = await this.getPlanById(dto.planId);
 
     if (plan.type === 'FREE') {

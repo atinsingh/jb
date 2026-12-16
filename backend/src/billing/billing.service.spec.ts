@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { BillingService } from './billing.service';
+import { BadRequestException } from '@nestjs/common';
 
 /**
  * GET /api/users/invoices had no backing endpoint at all — the frontend built
@@ -19,6 +20,7 @@ describe('BillingService.getUserInvoices', () => {
 
     const service = new BillingService(
       userModel,
+      {} as any,
       {} as any,
       {} as any,
       {} as any,
@@ -138,5 +140,41 @@ describe('BillingService.getUserInvoices', () => {
     await expect(service.getUserInvoices('user-1')).rejects.toBe(failure);
     retrieve.mockRejectedValue(failure);
     await expect(service.createOrGetStripeCustomer(user as any)).rejects.toBe(failure);
+  });
+});
+
+describe('BillingService complimentary Pro', () => {
+  const configValue = (key: string, fallback?: string) =>
+    ({ STRIPE_SECRET_KEY: 'sk_test_dummy' })[key] ?? fallback;
+
+  const buildService = () => {
+    const userModel: any = { findByIdAndUpdate: jest.fn().mockResolvedValue({}) };
+    const configService = { get: jest.fn(configValue) } as unknown as ConfigService;
+    const service = new BillingService(userModel, {} as any, {} as any, {} as any, {} as any, configService);
+    (service as any).stripe = {
+      subscriptions: { list: jest.fn().mockResolvedValue({ data: [], has_more: false }) },
+      checkout: { sessions: { create: jest.fn() } },
+    };
+    return service;
+  };
+
+  it('keeps a complimentary Pro user on PRO without querying Stripe', async () => {
+    const service = buildService();
+    const user = { _id: { toString: () => '507f1f77bcf86cd799439011' }, stripeCustomerId: 'cus_old', currentPlanType: 'FREE', complimentaryPro: true };
+    jest.spyOn(service, 'getUserSubscription').mockResolvedValue(null);
+
+    await expect(service.getReconciledSubscription(user as any)).resolves.toEqual({ subscription: null, currentPlan: 'PRO' });
+    expect((service as any).stripe.subscriptions.list).not.toHaveBeenCalled();
+    expect((service as any).userModel.findByIdAndUpdate).toHaveBeenCalledWith(user._id, { currentPlanType: 'PRO' });
+  });
+
+  it('blocks Stripe checkout for complimentary Pro users', async () => {
+    const service = buildService();
+    const getPlanById = jest.spyOn(service as any, 'getPlanById');
+    const user = { _id: { toString: () => '507f1f77bcf86cd799439011' }, complimentaryPro: true };
+
+    await expect(service.createCheckoutSession(user as any, { planId: 'x' } as any)).rejects.toBeInstanceOf(BadRequestException);
+    expect((service as any).stripe.checkout.sessions.create).not.toHaveBeenCalled();
+    expect(getPlanById).not.toHaveBeenCalled();
   });
 });
