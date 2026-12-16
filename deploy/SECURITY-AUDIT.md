@@ -95,7 +95,10 @@ Verified live after the deploy:
 - `Permissions-Policy` allows camera and microphone
 - `jobocate-backend-env`, `livekit-keys` and the registry secret carry no plaintext annotation copy
 
+Follow-up on 2026-12-16:
+- The AI deploy was rerun with the running images (no AI code change). `jobocate-litellm`, `jobocate-agent-platform` and the sandbox registry Secret no longer carry a plaintext annotation.
+- `SMTP_SECURE=false` (port 587 uses STARTTLS) is now live. The backend starts with no email error, and an SMTP login from the production pod succeeds.
+
 Still open:
-- `jobocate-litellm` and `jobocate-agent-platform` keep their plaintext annotation until the AI deploy runs again.
 - The rotation steps above are still owed.
-- Production email has been disabled since at least 2026-09-30: `SMTP_SECURE=true` with port 587 fails the TLS handshake, and port 587 needs `SMTP_SECURE=false` (STARTTLS).
+- `SMTP_FROM` is unset, so mail is sent from the Brevo relay login (`…@smtp-brevo.com`). Brevo normally rejects that as a sender. Set `SMTP_FROM` to a sender verified in Brevo, then redeploy.
