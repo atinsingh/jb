@@ -16,6 +16,7 @@ async function open(page: Page, path: string, guards: Guards) {
   // third-party 404 whenever a company has no unavatar.io logo.
   if (path.startsWith('/jobs')) guards.allowConsoleErrors();
   await page.goto(path, { waitUntil: 'load' });
+  await expect(page, `${path} redirected away (session lost?)`).toHaveURL(new RegExp(`${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[?#]|$)`));
   await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
   await expect(page.locator('[role="status"]:has([style*="app-spin"])')).toHaveCount(0, { timeout: 30_000 });
 }
