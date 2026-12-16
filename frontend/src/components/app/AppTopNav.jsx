@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import Logo from '@/components/brand/Logo';
@@ -24,6 +24,23 @@ export default function AppTopNav({ items = NAV, navigationLabel = 'Candidate na
   const { theme, toggle } = useJbTheme();
   const { user, logout } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuId = useId();
+  const menuButtonRef = useRef(null);
+  const navRef = useRef(null);
+  const openedByButton = useRef(false);
+  useEffect(() => { setMenuOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!menuOpen || !openedByButton.current) return;
+    openedByButton.current = false;
+    navRef.current?.querySelector('a')?.focus();
+  }, [menuOpen]);
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') { setMenuOpen(false); menuButtonRef.current?.focus(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
   const handleLogout = async () => {
     if (loggingOut) return;
     setLoggingOut(true);
@@ -33,10 +50,11 @@ export default function AppTopNav({ items = NAV, navigationLabel = 'Candidate na
     <header className="app-v3-header" {...headerProps}>
       <div className="candidate-nav-row">
         <Link href={homeHref} aria-label="Jobocate" className="candidate-logo"><Logo size={22} /></Link>
-        <nav aria-label={navigationLabel}>
-          {items.map(([label, href]) => <Link key={href} href={href} aria-current={pathname === href || pathname.startsWith(`${href}/`) ? 'page' : undefined}>{label}</Link>)}
+        <nav ref={navRef} id={menuId} aria-label={navigationLabel} className={menuOpen ? 'is-open' : undefined}>
+          {items.map(([label, href]) => <Link key={href} href={href} onClick={() => setMenuOpen(false)} aria-current={pathname === href || pathname.startsWith(`${href}/`) ? 'page' : undefined}>{label}</Link>)}
         </nav>
         <div className="candidate-nav-actions">
+          <button ref={menuButtonRef} type="button" className="candidate-nav-menu" aria-label="Menu" aria-expanded={menuOpen} aria-controls={menuId} onClick={() => { openedByButton.current = !menuOpen; setMenuOpen(!menuOpen); }}>Menu</button>
           <button type="button" onClick={toggle} aria-label="Toggle theme">{theme === 'light' ? 'Light' : 'Dark'}</button>
           {user && <button type="button" onClick={handleLogout} disabled={loggingOut}>Log out</button>}
         </div>
@@ -49,13 +67,17 @@ export default function AppTopNav({ items = NAV, navigationLabel = 'Candidate na
         .candidate-nav-row nav a { padding: 12px; border: 1px solid transparent; border-radius: 8px; color: var(--jb-v3-fg-2); white-space: nowrap; font-size: 13px; text-decoration: none; }
         .candidate-nav-row nav a[aria-current=page] { background: var(--jb-v3-accent-soft); color: var(--jb-v3-fg); }
         .candidate-nav-actions { display: flex; gap: 8px; }
+        .candidate-nav-menu { display: none; }
         .candidate-nav-actions button { background: var(--jb-v3-panel); color: var(--jb-v3-fg-2); border: 1px solid var(--jb-v3-line-2); padding: 8px 10px; border-radius: 8px; font-size: 12px; cursor: pointer; white-space: nowrap; }
         .candidate-nav-row a:focus-visible, .candidate-nav-row button:focus-visible { outline: 2px solid var(--jb-v3-accent); outline-offset: 3px; }
         @media(max-width: 800px) {
-          .candidate-nav-row { padding: 12px 16px 0; flex-wrap: wrap; gap: 12px; }
-          .candidate-nav-actions { margin-left: auto; }
-          .candidate-nav-row nav { order: 3; flex-basis: 100%; overflow-x: auto; }
-          .candidate-nav-row nav a { padding: 12px 5px; font-size: 12px; }
+          .candidate-nav-row { padding: 12px 16px; flex-wrap: wrap; gap: 12px; }
+          .candidate-nav-actions { margin-left: auto; gap: 6px; }
+          .candidate-nav-actions button { min-height: 44px; padding: 8px; }
+          .candidate-nav-menu { display: block; }
+          .candidate-nav-row nav { display: none; order: 3; flex: none; flex-basis: 100%; flex-direction: column; box-sizing: border-box; overflow: visible; padding: 4px; background: var(--jb-v3-panel); border: 1px solid var(--jb-v3-line); border-radius: 8px; }
+          .candidate-nav-row nav.is-open { display: flex; }
+          .candidate-nav-row nav a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; font-size: 13px; }
         }
       `}</style>
     </header>

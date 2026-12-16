@@ -100,6 +100,7 @@ const FILTERS = [
 ];
 
 const COLS = '34px 1fr 150px 120px 96px 78px';
+const LABELS = ['Cov', 'Role', 'Company', 'Comp', 'Mode', ''];
 
 export default function AppMatches() {
   const router = useRouter();
@@ -246,9 +247,9 @@ export default function AppMatches() {
 
         {!loading && !error && visible.length > 0 && (
           <>
-            <TableHead cols={COLS} labels={['Cov', 'Role', 'Company', 'Comp', 'Mode', '']} />
+            <TableHead cols={COLS} labels={LABELS} />
             {visible.map((m) => (
-              <Row key={m.id} cols={COLS}>
+              <Row key={m.id} cols={COLS} labels={LABELS}>
                 <span
                   style={{
                     fontFamily: 'var(--jb-v3-font-mono)',

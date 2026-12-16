@@ -306,7 +306,47 @@ export default function SiteNav({ variant = 'candidate' }) {
           }
 
           .jbnav__signin {
-            display: none;
+            display: inline-flex;
+            align-items: center;
+            min-height: 40px;
+            white-space: nowrap;
+          }
+
+          .jbnav__cta {
+            white-space: nowrap;
+          }
+        }
+
+        /* Logo, Sign in, Start free and the theme toggle must share one 375px row. */
+        @media (max-width: 480px) {
+          .jbnav__bar {
+            padding: 0 16px;
+            gap: 10px;
+          }
+
+          .jbnav__actions {
+            gap: 4px;
+          }
+
+          .jbnav__signin {
+            padding: 6px;
+            display: inline-flex;
+            align-items: center;
+            min-height: 40px;
+          }
+
+          .jbnav__cta {
+            padding: 6px 10px;
+            display: inline-flex;
+            align-items: center;
+            min-height: 40px;
+          }
+
+          .jbnav__theme {
+            padding: 5px 8px;
+            display: inline-flex;
+            align-items: center;
+            min-height: 40px;
           }
         }
 

@@ -214,6 +214,21 @@ export default function AppUpgrade() {
             transform: scale(1);
           }
         }
+        @media (max-width: 800px) {
+          .upgrade-layout {
+            flex-direction: column;
+            align-items: stretch !important;
+          }
+          .upgrade-layout > div {
+            min-width: 0 !important;
+            width: 100% !important;
+            flex: none !important;
+          }
+          .upgrade-summary {
+            width: 100% !important;
+            position: static !important;
+          }
+        }
       `}</style>
 
       <div style={{ minHeight: '100vh', background: 'var(--jb-v3-bg)', fontFamily: 'var(--jb-v3-font-display)', color: 'var(--jb-v3-fg)' }}>
@@ -241,7 +256,7 @@ export default function AppUpgrade() {
                 </span>
               </div>
 
-              <div style={{ display: 'flex', gap: 32, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+              <div className="upgrade-layout" style={{ display: 'flex', gap: 32, alignItems: 'flex-start', flexWrap: 'wrap' }}>
                 {/* LEFT: PLAN SELECTOR */}
                 <div style={{ flex: 1, minWidth: 320 }}>
                   {/* BILLING TOGGLE */}
@@ -297,7 +312,7 @@ export default function AppUpgrade() {
                 </div>
 
                 {/* RIGHT: ORDER SUMMARY + PAYMENT */}
-                <div style={{ width: 380, flexShrink: 0, position: 'sticky', top: 84, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div className="upgrade-summary" style={{ width: 380, flexShrink: 0, position: 'sticky', top: 84, display: 'flex', flexDirection: 'column', gap: 16 }}>
                   {/* ORDER SUMMARY */}
                   <div style={{ background: 'var(--jb-v3-panel)', border: '1px solid var(--jb-v3-line)', borderRadius: 2, padding: 22 }}>
                     <div style={{ fontFamily: 'var(--jb-v3-font-mono)', fontSize: 11, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--jb-v3-fg-3)', marginBottom: 16 }}>Order summary</div>

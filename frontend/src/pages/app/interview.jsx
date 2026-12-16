@@ -86,12 +86,45 @@ export default function AppInterview() {
         <title>Interview prep · Jobocate</title>
       </Head>
 
+      <style jsx global>{`
+        @media (max-width: 900px) {
+          .interview-layout {
+            grid-template-columns: minmax(0, 1fr) !important;
+            gap: 32px !important;
+          }
+        }
+        @media (max-width: 640px) {
+          .interview-bank {
+            grid-template-columns: minmax(0, 1fr) auto auto !important;
+            gap: 12px !important;
+          }
+          .interview-bank > * {
+            min-width: 0;
+            overflow-wrap: anywhere;
+          }
+          .interview-bank > :nth-child(2) {
+            grid-column: 1 / -1;
+            grid-row: 2;
+          }
+          .interview-bank > :nth-child(4) {
+            min-width: 72px;
+            min-height: 40px;
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+          }
+        }
+      `}</style>
+
       <Screen>
         {loading && <LoadingState label="Loading your prep…" />}
         {!loading && error && <ErrorState error={error} onRetry={() => window.location.reload()} />}
 
         {!loading && !error && (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: 44, alignItems: 'start' }}>
+          <div
+            className="interview-layout"
+            style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: 44, alignItems: 'start' }}
+          >
             <div>
               <Label>Banks</Label>
               {BANKS.map((b) => {
@@ -99,6 +132,7 @@ export default function AppInterview() {
                 return (
                   <div
                     key={b.id}
+                    className="interview-bank"
                     style={{
                       borderTop: HAIR,
                       padding: '17px 4px',

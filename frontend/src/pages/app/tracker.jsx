@@ -169,6 +169,19 @@ export default function AppTracker() {
       </Head>
 
       <Screen>
+        <style jsx>{`
+          @media (max-width: 640px) {
+            .tracker-detail {
+              padding-left: 4px !important;
+              grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+              gap: 16px !important;
+            }
+            .tracker-detail > * {
+              min-width: 0;
+              overflow-wrap: anywhere;
+            }
+          }
+        `}</style>
         <CellGrid cols={5} style={{ marginBottom: 30 }}>
           {STAGES.map((s) => (
             <Cell key={s.key} label={s.title} value={counts[s.key] ?? 0} />
@@ -185,6 +198,7 @@ export default function AppTracker() {
               <div key={r.id}>
                 <button
                   type="button"
+                  className="v3-row"
                   onClick={() => setOpen(open === r.id ? null : r.id)}
                   aria-expanded={open === r.id}
                   style={{
@@ -202,8 +216,8 @@ export default function AppTracker() {
                     color: 'inherit',
                   }}
                 >
-                  <span style={{ ...mono(10.5, '0') }}>{r.sent}</span>
-                  <span style={{ fontSize: 14.5, fontWeight: 500 }}>
+                  <span data-label="Sent" style={{ ...mono(10.5, '0') }}>{r.sent}</span>
+                  <span data-label="Role" style={{ fontSize: 14.5, fontWeight: 500 }}>
                     {r.role}
                     {r.urgent && (
                       <span style={{ ...mono(9.5, '0.12em', 'var(--jb-v3-accent)'), marginLeft: 10 }}>
@@ -211,16 +225,17 @@ export default function AppTracker() {
                       </span>
                     )}
                   </span>
-                  <span style={{ fontSize: 13, color: 'var(--jb-v3-fg-2)' }}>{r.company}</span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span data-label="Company" style={{ fontSize: 13, color: 'var(--jb-v3-fg-2)' }}>{r.company}</span>
+                  <span data-label="Stage" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ width: 3, height: 13, display: 'block', background: r.stageInk }} />
                     <span style={mono(10, '0.1em', 'var(--jb-v3-fg-2)')}>{r.stageLabel}</span>
                   </span>
-                  <span style={mono(10.5, '0')}>{r.age}</span>
+                  <span data-label="Age" style={mono(10.5, '0')}>{r.age}</span>
                 </button>
 
                 {open === r.id && (
                   <div
+                    className="tracker-detail"
                     style={{
                       padding: '4px 4px 20px 78px',
                       display: 'grid',
