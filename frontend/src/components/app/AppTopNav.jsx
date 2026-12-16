@@ -37,7 +37,12 @@ export default function AppTopNav({ items = NAV, navigationLabel = 'Candidate na
   }, [menuOpen]);
   useEffect(() => {
     if (!menuOpen) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') { setMenuOpen(false); menuButtonRef.current?.focus(); } };
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      setMenuOpen(false);
+      const active = document.activeElement;
+      if (active === document.body || active === menuButtonRef.current || navRef.current?.contains(active)) menuButtonRef.current?.focus();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [menuOpen]);
