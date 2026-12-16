@@ -15,10 +15,12 @@ async function open(page: Page, path: string, guards: Guards) {
   // Layout is this spec's job; the smoke layer owns console errors. /jobs logs a
   // third-party 404 whenever a company has no unavatar.io logo.
   if (path.startsWith('/jobs')) guards.allowConsoleErrors();
+  const expectedUrl = new RegExp(`^https?://[^/?#]+${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[?#]|$)`);
   await page.goto(path, { waitUntil: 'load' });
-  await expect(page, `${path} redirected away (session lost?)`).toHaveURL(new RegExp(`${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[?#]|$)`));
+  await expect(page, `${path} redirected away (session lost?)`).toHaveURL(expectedUrl);
   await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
   await expect(page.locator('[role="status"]:has([style*="app-spin"])')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page, `${path} redirected away (session lost?)`).toHaveURL(expectedUrl);
 }
 
 async function expectMenuReaches(page: Page, labels: string[], navName: RegExp) {
