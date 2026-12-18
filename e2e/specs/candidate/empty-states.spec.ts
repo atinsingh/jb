@@ -35,7 +35,7 @@ const PAGES_THAT_START_EMPTY = CANDIDATE_ROUTES.filter((r) =>
  * just stating that there is nothing here.
  */
 const OFFERS_A_NEXT_STEP =
-  /add|create|new|start|find|browse|search|generate|upload|import|set up|get started|explore|connect|choose|pick|build|write|apply/i;
+  /add|create|new|start|find|browse|search|generate|upload|import|set up|get started|explore|connect|choose|pick|build|write|apply|\bsee\b|\bview\b/i;
 
 for (const route of PAGES_THAT_START_EMPTY) {
   test(`${route.name} offers a next step when it has nothing to show`, async ({

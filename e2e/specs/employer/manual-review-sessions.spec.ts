@@ -22,6 +22,8 @@ test('uploaded reviews survive navigation and reopen separately from applicants 
   await page.route(`**/api/employer/jobs/${jobId}`, route => route.fulfill({ json: { job: { _id: jobId, title: 'Backend Engineer' } } }));
   await page.route('**/api/employer/applicants?**', route => route.fulfill({ json: [applicant] }));
   await page.route(`**/api/employer/applicants/${applicantId}`, route => route.fulfill({ json: applicant }));
+  await page.route(`**/api/employer/applicants/${applicantId}/resume`, route => route.fulfill({ json: { fileName: 'resume.pdf', text: 'Website applicant resume.' } }));
+  await page.route(`**/api/employer/candidate-search/for-job/${jobId}`, route => route.fulfill({ json: { candidates: [] } }));
   await page.route('**/api/employer/applicants/resume-assessment/acquire', route => route.fulfill({ status: sandboxReady ? 201 : 503, json: { ready: sandboxReady, message: 'Scoring unavailable' } }));
   await page.route('**/api/employer/applicants/resume-assessment/release', route => route.fulfill({ json: { released: true } }));
   await page.route('**/api/employer/applicants/resume-assessment/budget', route => route.fulfill({ json: { status: 'READY', limitCredits: 100, spentCredits: 2, remainingCredits: 98 } }));

@@ -24,6 +24,39 @@ async function hasSession(page: import('@playwright/test').Page): Promise<boolea
   return cookies.some((c) => /^sb-.*-auth-token(?:\.\d+)?$/.test(c.name) && !!c.value);
 }
 
+/**
+ * The dev Supabase project requires email confirmation, and its mailer is rate
+ * limited, so a real signUp fails after a few runs with "email rate limit
+ * exceeded". Answer the way a confirmation-required project does (a user, no
+ * session) so the test exercises our form, not Supabase's mail quota.
+ */
+async function stubConfirmationSignup(page: import('@playwright/test').Page) {
+  const calls: { url: URL; body: any }[] = [];
+  await page.route('**/auth/v1/signup**', async (route) => {
+    const body = route.request().postDataJSON() ?? {};
+    calls.push({ url: new URL(route.request().url()), body });
+    const now = new Date().toISOString();
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: '00000000-0000-4000-8000-000000000001',
+        aud: 'authenticated',
+        role: '',
+        email: body.email,
+        phone: '',
+        confirmation_sent_at: now,
+        app_metadata: { provider: 'email', providers: ['email'] },
+        user_metadata: body.data ?? {},
+        identities: [],
+        created_at: now,
+        updated_at: now,
+      }),
+    });
+  });
+  return calls;
+}
+
 test.describe('signing up and in', () => {
   test('a reset code left on the homepage opens the reset page', async ({ page }) => {
     await page.goto('/?code=00000000-0000-4000-8000-000000000000', {
@@ -33,6 +66,7 @@ test.describe('signing up and in', () => {
   });
 
   test('a new candidate can register through the form', async ({ page }) => {
+    const signups = await stubConfirmationSignup(page);
     const email = uniqueEmail('signup-candidate').replace('@example.com', '@jobocate.com');
 
     await page.goto('/app/signup', { waitUntil: 'domcontentloaded' });
@@ -54,16 +88,9 @@ test.describe('signing up and in', () => {
     // with ...", so an unscoped name match would click Google and leave.
     await page.locator('form').getByRole('button', { name: /create account/i }).click();
 
-    // Confirmation-enabled signup waits for email; an immediate session lands
-    // on the dashboard without requiring an upload.
-    await expect.poll(async () =>
-      await hasSession(page) || await page.getByRole('heading', { name: 'Check your inbox.' }).isVisible(),
-    ).toBe(true);
-    if (!await hasSession(page)) return;
-    await expect(page).toHaveURL(/\/app\/dashboard\/?$/);
-    await expect(page.getByRole('link', { name: /compare a resume/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /create a resume/i })).toBeVisible();
-    await expect(page.getByText(/roles matched|auto.applied|welcome candidate/i)).toHaveCount(0);
+    // Confirmation-required signup: the stub answers with a user and no session.
+    await expect(page.getByRole('heading', { name: 'Check your inbox.' })).toBeVisible();
+    expect(signups.map((call) => call.body.email)).toEqual([email]);
   });
 
   test('an authenticated candidate visiting signup lands on the resume dashboard', async ({ page, candidateUser }) => {
@@ -74,12 +101,11 @@ test.describe('signing up and in', () => {
     await expect(page).toHaveURL(/\/app\/dashboard/);
     await page.goto('/app/signup');
     await expect(page).toHaveURL(/\/app\/dashboard\/?$/);
-    await expect(page.getByRole('link', { name: /compare a resume/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /create a resume/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Resume activity', level: 1 })).toBeVisible();
     await expect(page.getByText(/auto.apply|pipeline|matches|welcome candidate/i)).toHaveCount(0);
     await page.reload();
     await expect(page).toHaveURL(/\/app\/dashboard\/?$/);
-    await expect(page.getByRole('link', { name: /compare a resume/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Resume activity', level: 1 })).toBeVisible();
   });
 
   test('an existing user can sign in and reach the product', async ({
@@ -178,6 +204,7 @@ test.describe('the Compare/Create choice survives the account wall', () => {
   });
 
   test('a new visitor from the homepage CTA signs up and lands in Compare', async ({ page }) => {
+    const signups = await stubConfirmationSignup(page);
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.getByRole('link', { name: 'Score my resume — free' }).first().click();
     await expect(page).toHaveURL(/\/app\/signup\?/);
@@ -194,11 +221,11 @@ test.describe('the Compare/Create choice survives the account wall', () => {
     await page.fill('input[name="password"]', TEST_PASSWORD);
     await page.locator('form').getByRole('button', { name: /create account/i }).click();
 
-    await expect.poll(async () =>
-      await hasSession(page) || await page.getByRole('heading', { name: 'Check your inbox.' }).isVisible(),
-    ).toBe(true);
-    if (!await hasSession(page)) return;
-    await expect(page).toHaveURL(/\/app\/resume\?mode=compare$/, { timeout: 30_000 });
+    // Confirmation-required signup: the stub answers with a user and no session.
+    await expect(page.getByRole('heading', { name: 'Check your inbox.' })).toBeVisible();
+    // The Compare intent must survive email confirmation: Supabase sends emailRedirectTo as redirect_to.
+    expect(signups).toHaveLength(1);
+    expect(new URL(signups[0].url.searchParams.get('redirect_to') ?? '').searchParams.get('redirect')).toBe(COMPARE);
   });
 
   test('sign-in ignores an off-site redirect', async ({ page, candidateUser }) => {

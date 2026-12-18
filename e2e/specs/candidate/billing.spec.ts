@@ -15,7 +15,7 @@ test('renders the live two-tier catalogue and sends the selected checkout cycle'
   );
   await page.route('**/api/users/invoices', (route) => route.fulfill({ json: { invoices: [] } }));
   await page.route('**/api/resume-harness/budget', (route) => route.fulfill({ json: {
-    unit: 'USD', tier: 'FREE', limit: 0.5, spent: 0, remaining: 0.5,
+    unit: 'credits', tier: 'FREE', limit: 100, spent: 0, remaining: 100,
     periodStart: '2026-09-01T00:00:00.000Z', periodEnd: '2026-10-01T00:00:00.000Z',
     resetAt: '2026-10-01T00:00:00.000Z', status: 'healthy', lastRefreshedAt: '2026-09-21T00:00:00.000Z',
   } }));
@@ -32,7 +32,7 @@ test('renders the live two-tier catalogue and sends the selected checkout cycle'
   // The membership is called Pro everywhere a candidate sees it.
   await expect(page.getByTestId('billing-plan-PRO')).toContainText('Pro');
   await expect(page.locator('body')).not.toContainText(/\bPaid\b/);
-  await expect(page.getByTestId('billing-budget')).toContainText('$0.50 of $0.50 remaining');
+  await expect(page.getByTestId('billing-budget')).toContainText('Credits: 100 of 100 remaining');
 
   await page.getByRole('switch', { name: 'Billing cycle' }).click();
   await expect(page.getByTestId('billing-plan-PRO')).toContainText('$100/year');

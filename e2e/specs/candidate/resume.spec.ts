@@ -1055,9 +1055,11 @@ test.describe("Compare Resume manual workflow", () => {
     await page.goto("/app/resume?id=legacy-import", { waitUntil: "domcontentloaded" });
     await page.getByLabel("Re-upload original resume").setInputFiles({ name: "older.pdf", mimeType: "application/pdf", buffer: source });
     await expect.poll(() => retained).toBe(true);
-    await expect(page.getByTestId("compare-document-preview")).toHaveCount(0);
+    // Reattaching fetches the original again and previews it straight away.
+    await expect(page.getByTestId("compare-document-preview")).toBeVisible();
     await page.getByLabel("Job description").fill("Backend engineer wanted");
     await page.getByRole("button", { name: "Refresh comparison" }).click();
+    await expect(page.getByTestId("compare-ats-score")).toHaveText("72%");
     await expect(page.getByTestId("compare-document-preview")).toBeVisible();
     await expect(page.getByTestId("compare-document-preview").locator("canvas").first()).toBeVisible();
     expect(retained).toBe(true);
@@ -1838,7 +1840,7 @@ test.describe("résumé session history", () => {
     await page.goto("/app/resume-library", { waitUntil: "domcontentloaded" });
 
     await expect(page.locator("main").getByRole("alert")).toContainText(
-      "Imported résumés are temporarily unavailable",
+      "Imported resumes are temporarily unavailable",
     );
     await expect(
       page.getByTestId(`resume-session-${SESSION.id}`),

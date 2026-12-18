@@ -134,9 +134,14 @@ test.describe('employer account billing', () => {
     );
     await page.route('**/api/employer/company', (route) => route.fulfill({ json: { company: { name: 'Acme Lab' } } }));
 
-    await page.goto('/employer/billing');
-    await expect(page.getByTestId('employer-current-plan')).toContainText('Professional plan');
-    await expect(page.getByTestId('employer-next-charge')).toHaveText('CA$4,069.80');
-    await expect(page.getByTestId('employer-annual-total')).toHaveText('CA$4,069.80');
+    await page.goto('/employer/settings');
+    const plan = page.getByRole('region', { name: 'Plan' });
+    const cycle = plan.getByRole('combobox', { name: 'Billing cycle' });
+    await expect(cycle).toBeVisible();
+    await cycle.selectOption('annual');
+    const professional = plan.locator('article').filter({ has: page.getByRole('heading', { name: 'Professional', exact: true }) });
+    await expect(professional.locator('.price')).toContainText('CA$4,069.80');
+    // 399 x 12 would be CA$4,788.00; the yearly figure must come from the Stripe price, not the monthly one.
+    await expect(professional.locator('.price')).not.toContainText('CA$4,788.00');
   });
 });
