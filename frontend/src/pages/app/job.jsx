@@ -183,6 +183,18 @@ export default function AppJob() {
             transform: translateY(0);
           }
         }
+        @media (max-width: 900px) {
+          .job-layout { flex-direction: column; align-items: stretch !important; padding: 20px 16px 48px !important; gap: 20px !important; }
+          .job-rail { width: 100% !important; position: static !important; }
+          .job-layout { overflow-wrap: break-word; }
+        }
+        @media (max-width: 480px) {
+          .job-comp { grid-template-columns: minmax(0, 1fr) !important; }
+          .job-head { flex-wrap: wrap; column-gap: 14px !important; row-gap: 10px !important; }
+          .job-head > a:first-child { width: 44px !important; height: 44px !important; font-size: 16px !important; }
+          .job-head-title h1 { font-size: 28px !important; }
+          .job-head-score { flex: 1 0 100% !important; text-align: left !important; display: flex; align-items: baseline; gap: 8px; }
+        }
       `}</style>
 
       <div
@@ -268,6 +280,7 @@ export default function AppJob() {
             <EmptyState title="No job to show" hint="Open a role from your matches to see the full details here." />
           ) : (
           <div
+            className="job-layout"
             style={{
               display: 'flex',
               gap: 32,
@@ -281,7 +294,7 @@ export default function AppJob() {
             {/* ===== MAIN ===== */}
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
               {/* HEADER */}
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 18 }}>
+              <div className="job-head" style={{ display: 'flex', alignItems: 'flex-start', gap: 18 }}>
                 <Link
                   href={appRoute('App Company.dc.html')}
                   style={{
@@ -301,7 +314,7 @@ export default function AppJob() {
                 >
                   {d.initials}
                 </Link>
-                <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="job-head-title" style={{ flex: 1, minWidth: 0 }}>
                   <h1 style={{ fontFamily: 'var(--jb-v3-font-display)', fontWeight: 600, letterSpacing: '-0.04em', fontSize: 34, lineHeight: 1.04, margin: '0 0 6px' }}>{d.title}</h1>
                   <div style={{ fontSize: 14.5, color: 'var(--jb-v3-fg-2)' }}>
                     <Link href={appRoute('App Company.dc.html')} style={{ color: 'var(--jb-v3-accent)', fontWeight: 600, textDecoration: 'none' }}>
@@ -311,7 +324,7 @@ export default function AppJob() {
                     <span style={{ fontFamily: 'var(--jb-v3-font-mono)', color: 'var(--jb-v3-accent)' }}>{d.salary}</span>
                   </div>
                 </div>
-                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                <div className="job-head-score" style={{ textAlign: 'right', flexShrink: 0 }}>
                   <div style={{ fontFamily: 'var(--jb-v3-font-mono)', fontSize: 30, fontWeight: 600, color: 'var(--jb-v3-accent)', lineHeight: 1 }}>{d.matchScore != null ? `${d.matchScore}%` : '—'}</div>
                   <div style={{ fontSize: 11, color: 'var(--jb-v3-fg-3)', fontFamily: 'var(--jb-v3-font-mono)' }}>match</div>
                 </div>
@@ -427,7 +440,7 @@ export default function AppJob() {
                 </div>
                 <div style={{ fontFamily: 'var(--jb-v3-font-mono)', fontSize: 34, fontWeight: 600, lineHeight: 1, color: 'var(--jb-v3-fg)', marginBottom: 4 }}>{d.totalComp}</div>
                 <div style={{ fontSize: 13, color: 'var(--jb-v3-fg-3)', marginBottom: 20 }}>{d.compNote}</div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="job-comp" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   {d.comp.map((c, i) => (
                     <div key={`${c.label}-${i}`} style={{ background: 'var(--jb-v3-panel)', border: '1px solid var(--jb-v3-line)', borderRadius: 2, padding: '14px 16px' }}>
                       <div style={{ fontFamily: 'var(--jb-v3-font-mono)', fontSize: 11, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--jb-v3-fg-3)', marginBottom: 6 }}>{c.label}</div>
@@ -439,7 +452,7 @@ export default function AppJob() {
             </div>
 
             {/* ===== RIGHT RAIL ===== */}
-            <div style={{ width: 312, flexShrink: 0, position: 'sticky', top: 84, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="job-rail" style={{ width: 312, flexShrink: 0, position: 'sticky', top: 84, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div style={{ background: 'var(--jb-v3-panel)', border: '1px solid var(--jb-v3-line)', borderRadius: 2, padding: 22 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 18 }}>
                   <div

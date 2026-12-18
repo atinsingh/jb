@@ -49,8 +49,11 @@ export interface Guards {
    * negative-path spec asserting a 401). Substring or regex match on the URL.
    */
   allowFailures: (...patterns: (string | RegExp)[]) => void;
-  /** Turn off console assertion for a test that intentionally logs an error. */
-  allowConsoleErrors: () => void;
+  /**
+   * With no patterns, turn off the console assertion for a test that intentionally logs errors.
+   * With patterns, allow only errors whose `text @ source-url` matches one of them.
+   */
+  allowConsoleErrors: (...patterns: (string | RegExp)[]) => void;
 }
 
 function readAccounts(): ProvisionedAccounts {
@@ -83,6 +86,8 @@ export const test = base.extend<Fixtures>({
       const apiFailures: FailureRecord[] = [];
       const allowedFailures: (string | RegExp)[] = [];
       let consoleAssertionOn = true;
+      const allowedConsole: (string | RegExp)[] = [];
+      const consoleSources: string[] = [];
 
       const isAllowed = (url: string) =>
         allowedFailures.some((p) =>
@@ -94,12 +99,14 @@ export const test = base.extend<Fixtures>({
         const text = msg.text();
         if (IGNORED_CONSOLE.some((re) => re.test(text))) return;
         consoleErrors.push(text);
+        consoleSources.push(msg.location()?.url || '');
       });
 
       // An uncaught exception is never acceptable — it means React likely
       // stopped rendering part of the tree.
       page.on('pageerror', (err) => {
         consoleErrors.push(`[pageerror] ${err.message}`);
+        consoleSources.push('');
       });
 
       page.on('response', async (res) => {
@@ -122,8 +129,9 @@ export const test = base.extend<Fixtures>({
         consoleErrors,
         apiFailures,
         allowFailures: (...patterns) => allowedFailures.push(...patterns),
-        allowConsoleErrors: () => {
-          consoleAssertionOn = false;
+        allowConsoleErrors: (...patterns) => {
+          if (patterns.length === 0) consoleAssertionOn = false;
+          else allowedConsole.push(...patterns);
         },
       };
 
@@ -143,16 +151,26 @@ export const test = base.extend<Fixtures>({
         ).toHaveLength(0);
       }
 
-      if (consoleAssertionOn && consoleErrors.length > 0) {
-        const detail = consoleErrors.map((e) => `  ${e}`).join('\n');
+      const unallowedConsole = consoleErrors
+        .map((text, i) => {
+          const source = consoleSources[i] ?? '';
+          return { match: `${text} @ ${source}`, display: source ? `${text} @ ${source}` : text };
+        })
+        .filter(({ match }) =>
+          !allowedConsole.some((p) => (typeof p === 'string' ? match.includes(p) : p.test(match))),
+        )
+        .map(({ display }) => display);
+
+      if (consoleAssertionOn && unallowedConsole.length > 0) {
+        const detail = unallowedConsole.map((e) => `  ${e}`).join('\n');
         await testInfo.attach('console-errors', {
           body: detail,
           contentType: 'text/plain',
         });
         expect(
-          consoleErrors,
+          unallowedConsole,
           `The page logged console errors:\n${detail}\n\n` +
-            `If intentional, call guards.allowConsoleErrors().`,
+            `If intentional, call guards.allowConsoleErrors(pattern) with a pattern for that message, or guards.allowConsoleErrors() to turn the check off.`,
         ).toHaveLength(0);
       }
     },
