@@ -107,7 +107,7 @@ export default function CustomerStory() {
                   width: 48,
                   height: 48,
                   borderRadius: 13,
-                  background: '#1E2436',
+                  background: 'var(--jb-a-accent-on-dark-bg)',
                   color: '#7cc4ff',
                   display: 'flex',
                   alignItems: 'center',

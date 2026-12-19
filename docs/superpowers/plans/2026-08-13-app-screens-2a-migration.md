@@ -1206,11 +1206,34 @@ These six files were flagged by a pre-task survey purely on hex-literal *count* 
 grep -noE "#[0-9A-Fa-f]{3,8}" frontend/src/pages/employers/pricing.jsx frontend/src/pages/features/auto-apply.jsx frontend/src/pages/blog/index.jsx frontend/src/pages/customers/index.jsx frontend/src/pages/enterprise.jsx frontend/src/pages/demo.jsx
 ```
 
-and read each matched line in context. Any hex that is a green/forest-family value (approximately `#0d2418`, `#123424`, `#17452e`, `#8fd6a3`, `#a9e4b8`, `#12724d`, `#0b5a3c`, `#f2ecdb`, `#fcf5ec`, `#f7f1e6`, `#f2ece0`, or a close visual match to Task 7's *old* `--jb-d-*` values) is brand color that should have been a token reference in the first place — replace it with the matching `--jb-d-*` var (now blue, per Task 7) or the unsuffixed `--jb-accent`/`--jb-ink`/etc. equivalent, matching whichever the surrounding rule already uses elsewhere in the same file. Any hex that is a genuinely one-off illustrative color unrelated to brand (a company logo swatch, a chart data color) is data, not chrome — leave it, and note it in your report so the reviewer doesn't flag it as a miss.
+**CORRECTED after a controller measurement pass (the original text of this step was wrong — read this carefully).**
+
+This step originally told you to hunt for *green/forest* values. That premise was wrong, and following it would produce a near-empty diff and a false "done". Measured reality across the six files:
+
+- **green-family hits: 0-1 per file** (4 total, all the same value)
+- **warm cream/tan-family hits: 32 total** (pricing 11, auto-apply 10, enterprise 5, blog 4, customers 2, demo 0)
+
+The pages were flagged by raw hex COUNT, and the count is dominated by the legacy **cream/warm-neutral** palette, not green. That matters now because Task 7 moved the marketing surfaces from warm cream (`#fcf5ec`) / forest to **neutral** near-white (`#fcfcfa`) and near-black (`#0a0a0a`). Warm creams left in place will render visibly warm against those neutral surfaces — the same class of mismatch as the light-block nav-wash residual.
+
+**So the real target is the warm-neutral family.** Values to convert, with their mappings:
+
+| Legacy literal | Role | Replace with |
+|---|---|---|
+| `#f7f3ea`, `#FBF8F1`, `#F2ECE0`, `#fffefb` | cream ink/surface on dark bands | `var(--jb-d-ink)`, or `var(--jb-d-ink-70)` / `-55` if the original was a dimmer tier |
+| `#e7e0d2`, `#e6decf`, `#d7d2c6`, `#c9bfac` | warm hairlines/borders | `var(--jb-d-line)` / `var(--jb-d-line-card)` — pick by weight |
+| `#1b1a16`, `#15140f`, `#2c2a22` | warm near-blacks | `var(--jb-d-bg)` / `var(--jb-d-footer)` / `var(--jb-d-panel)` by role |
+
+**Do NOT touch — verified out of scope:**
+- `#7cc4ff` (10 occurrences in `employers/pricing.jsx`) — this is `--jb-employer`, deliberately kept a distinct hue by an earlier ruling in this plan. Leave every one.
+- `rgba(0,0,0,…)` / `rgba(255,255,255,…)` shadows and overlays — genuinely neutral, not brand.
+- Third-party brand marks and per-item data colors (company logo swatches in `customers/index.jsx`, chart colors) — data, not chrome.
+- Semantic amber/danger values — unchanged everywhere in this plan.
+
+Read every match in context before converting: a cream value used as *text on a dark band* maps to the ink family, while the same literal used as a *page background* maps to a surface token. If a given hex's role is genuinely ambiguous, leave it and list it in your report rather than guessing.
 
 - [ ] **Step 2: Apply the fixes file by file**
 
-For each of the six files, replace every brand-family literal hex identified in Step 1 with its token equivalent. Follow the exact pattern Tasks 1–5 already established for app pages: a background-color hex becomes `var(--jb-d-bg)`/`var(--jb-ink)`-family as appropriate, a green accent hex becomes `var(--jb-d-accent)` (now blue), a green-tinted rgba becomes `var(--jb-d-accent-tint)`. Where a file uses Tailwind arbitrary-value classes like `bg-[#8fd6a3]` rather than inline `style`, convert to `style={{ background: 'var(--jb-d-accent)' }}` (or the unsuffixed `--jb-accent` if that's the convention the rest of that file already follows) rather than trying to reference a CSS custom property inside a Tailwind arbitrary-value class (Tailwind v4 does support `bg-[var(--jb-d-accent)]` syntax — either form is acceptable, pick whichever the surrounding code in that file already leans toward for consistency within the file).
+For each of the six files, replace every warm-neutral literal identified in Step 1 with its token equivalent per the mapping table above. Follow the pattern Tasks 1–5 established for app pages: a surface hex becomes the matching `--jb-d-*` surface token, a text hex becomes the matching ink tier, a hairline becomes a line token. Where a file uses Tailwind arbitrary-value classes like `bg-[#8fd6a3]` rather than inline `style`, convert to `style={{ background: 'var(--jb-d-accent)' }}` (or the unsuffixed `--jb-accent` if that's the convention the rest of that file already follows) rather than trying to reference a CSS custom property inside a Tailwind arbitrary-value class (Tailwind v4 does support `bg-[var(--jb-d-accent)]` syntax — either form is acceptable, pick whichever the surrounding code in that file already leans toward for consistency within the file).
 
 - [ ] **Step 3: Verify**
 
@@ -1234,6 +1257,25 @@ git commit -m "fix(marketing): replace brand-color hex literals with --jb-d-* to
 **Files:** none modified — verification only, using the Playwright CLI (`npx playwright`) directly, not the MCP browser tool, per explicit user direction.
 
 **Interfaces:** none. Depends on Tasks 1–8 all being `complete` in the ledger.
+
+- [ ] **Step 0 (MANDATORY, added after a verification failure): prove which server you are testing**
+
+A prior task in this plan ran the E2E suite and got "176 passed" against **the wrong codebase entirely**. `e2e/playwright.config.ts:18` defaults `baseURL` to `http://localhost:3000`, and its `webServer` blocks set `reuseExistingServer: true` (lines 83, 90) — so if ANY server is already listening on :3000, Playwright reuses it instead of starting one from this worktree. On this machine, :3000 was held by a `next start` running from the MAIN checkout on a different branch (`feat/employer-backend`). The suite passed green while testing none of this plan's code.
+
+Therefore, before running any browser-based verification:
+
+1. Identify what holds :3000 — `lsof -nP -iTCP:3000 -sTCP:LISTEN` then `lsof -a -p <pid> -d cwd -Fn`. If its cwd is not this worktree, do NOT use it and do NOT kill it (it may belong to another branch someone is using).
+2. Start this worktree's frontend on a free port (3001/3002/3003 were free at time of writing) and run the suite with `E2E_BASE_URL=http://localhost:<port>`.
+3. **Assert the target before trusting any result:**
+
+```bash
+curl -s http://localhost:<port>/ | grep -c 3b5bff   # MUST be non-zero (new blue present)
+curl -s http://localhost:<port>/ | grep -c 8fd6a3   # MUST be zero (old green absent)
+```
+
+If either assertion fails, stop — the target is wrong and any suite result is meaningless. Record both commands and their output in your report as proof-of-target, so a reader can tell WHICH build the results describe.
+
+The backend on :8000 (cwd `.../jobocate/backend`) may be reused for this plan's tasks — they change only CSS custom properties and JSX styling, no API surface. Note the reuse in your report.
 
 - [ ] **Step 1: Confirm the E2E harness and start the stack**
 
@@ -1293,6 +1335,37 @@ Read the captured screenshots for the marketing routes and the five app-screen r
 
 If anything reads wrong (per Task 7's Global Constraint note: this repaint has no prior approved spec, so a real visual miss here is expected feedback, not a bug in the strict sense), record it in your report as a specific, actionable finding (file, token, what's wrong) rather than a vague "doesn't look right" — the fix loop needs something concrete to act on.
 
+**Four specific items to judge — these are known-open and this pass exists to resolve them. Answer each explicitly; do not simply confirm "looks fine."**
+
+1. **Green accents on the three pre-auth dark panels** (`/app/login`, `/app/signup`, `/app/onboarding`). All three deliberately use `--jb-a-accent-2` (green) for kicker text, perk icons, and "live" markers on their dark brand panels — a controller decision from Task 5, applied consistently. These are the first three screens a new candidate sees, so the flow currently reads green-accented → blue everywhere after. Capture all three side by side and state plainly: does the green read as a deliberate signal accent beside the blue CTAs, or as leftover from the old palette? **This is a human decision — present the screenshots and your read, do not change it yourself.**
+
+2. **Light-theme marketing nav warmth.** `tokens.css:237-238` still bases `--jb-nav-wash` / `-solid` on the OLD cream `rgba(252, 245, 236, …)`, while the light-theme page background moved to the neutral `#fcfcfa`. The sticky nav may render subtly warmer than the page beneath it. Screenshot a light-theme marketing page (toggle via the nav's theme control) and say whether the nav reads warm against the page. If yes, the fix is `rgba(252, 252, 250, …)` at the same two alphas.
+
+3. **Logo legibility on both variants.** The mark uses two DIFFERENT blues by design — `#8DA2F5` on dark surfaces (the brand `#3b5bff` is too dark against near-black) and `var(--jb-a-accent)` on light. Confirm both read clearly: dark on the marketing nav and the `/app/*` sidebar rail; light on `/app/signup` and `/app/onboarding`.
+
+4. **Employer blue vs brand blue.** `--jb-employer` (`#7cc4ff` on dark) was deliberately kept a distinct hue from the brand blue. Now that the base accent is also blue, capture an employer-funnel marketing page (`/employers`, `/employers/pricing`) alongside a candidate one and state whether the two blues read as an intentional distinction or as an inconsistency. Also a human decision — report, don't change.
+
+**Also run the corrected green sweep as a hard gate** (hex AND rgba, hue-based — a class-name or hex-only check is insufficient and has already let 13 greens through this plan):
+
+```bash
+python3 - <<'EOF'
+import re,subprocess
+files=subprocess.run(['git','diff','--name-only','c686b1f..HEAD'],capture_output=True,text=True).stdout.split()
+for f in [x for x in files if x.endswith(('.jsx','.js','.css'))]:
+    try: src=open(f).read()
+    except: continue
+    for i,l in enumerate(src.split('\n'),1):
+        for m in re.finditer(r'#([0-9A-Fa-f]{6})\b',l):
+            h=m.group(1); r,g,b=int(h[0:2],16),int(h[2:4],16),int(h[4:6],16)
+            if g>r+8 and g>b+8: print(f"{f}:{i}  #{h}")
+        for m in re.finditer(r'rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)',l):
+            r,g,b=int(m.group(1)),int(m.group(2)),int(m.group(3))
+            if g>r+8 and g>b+8: print(f"{f}:{i}  rgb({r},{g},{b})")
+EOF
+```
+
+Every surviving line must be a documented intentional green: the semantic success family (`--jb-a-accent-2` and `#5BD08C` SENT status), the unsuffixed `:root` cream palette serving `/admin` `/agent` and un-migrated pages, résumé accent swatches, Google's OAuth mark, or the pre-auth panel accents from item 1. Anything else is an unfixed miss — report it.
+
 - [ ] **Step 5: Clean up the throwaway spec**
 
 ```bash
@@ -1303,3 +1376,501 @@ rm -rf e2e/tmp-screens
 (The spec and screenshots were a one-time verification aid, not a permanent addition to the suite — Global Constraints forbid growing test infrastructure beyond what already exists. If Step 4 found real issues, keep the screenshots that show them until the fix lands, then delete.)
 
 No commit for this task unless Step 4 found issues that get fixed — those fixes are their own scoped follow-up commits, reviewed the same way as any other finding in this plan's fix loop.
+
+---
+
+### Task 10: Recolor the shared `Logo` component
+
+**Added mid-execution.** Found by Task 7's implementer via the proof-of-target assertion (a residual `8fd6a3` hit that traced to neither of its scoped files), and confirmed by the human as a brand decision: the logo hook becomes blue, matching the 2a mockup, which draws the hook in the accent color.
+
+**Files:**
+- Modify: `frontend/src/components/brand/Logo.jsx` (lines ~24-30 only — the three default color consts and their explanatory comment; no prop/API change)
+
+**Why it belongs to neither Task 7 nor Task 8:** Task 7 is scoped to the four marketing token/chrome files; Task 8 to six specific marketing *pages*. `Logo.jsx` is a shared brand component used by both marketing and app surfaces, so it fell through the gap.
+
+**Blast radius** (call sites WITHOUT an `accent` override, therefore currently rendering green):
+- `SiteNav.jsx:254`, `SiteFooter.jsx:102` — every marketing page
+- `AppSidebar.jsx:383,388` — every `/app/*` screen, including all five Tasks 1-5 migrated
+- `onboarding.jsx:321`, `signup.jsx:174` — light variant
+- `EmployerSidebar` / `AgentSidebar` / `AdminSidebar` pass explicit `accent` props and are UNAFFECTED — do not change them.
+
+- [ ] **Step 1: Replace the three default color consts**
+
+Find:
+
+```jsx
+  // On the Flight Plan surface the bracket was #565D52 — a muted grey-green
+  // that all but disappeared against #0d2418, leaving the mark looking like a
+  // floating hook. Cream at 65% reads as a bracket without competing with the
+  // wordmark, and the hook takes the accent green.
+  const bracket = dark ? 'rgba(242, 236, 219, 0.65)' : '#B0A79A';
+  const hook = accent || (dark ? '#8fd6a3' : '#1f7a4d');
+  const word = dark ? '#f2ecdb' : '#221c15';
+```
+
+Replace with:
+
+```jsx
+  // The bracket reads as a frame without competing with the wordmark; the hook
+  // carries the brand accent. Values track the --jb-a-* system so the mark stays
+  // in step with the product's chrome. On dark surfaces the hook uses a lifted
+  // blue: the brand #3b5bff is too dark to read confidently against near-black.
+  const bracket = dark ? 'rgba(245, 245, 243, 0.65)' : '#B0A79A';
+  const hook = accent || (dark ? '#8DA2F5' : 'var(--jb-a-accent)');
+  const word = dark ? 'var(--jb-a-invert-ink)' : 'var(--jb-a-ink)';
+```
+
+Value rationale (all reuse existing approved values; nothing invented):
+- `#8DA2F5` (dark hook) is **already used in this repo for exactly this purpose** — `EmployerSidebar.jsx:373,379` passes it as the logo accent on a dark rail. Reusing it keeps one "logo blue on dark" value rather than adding a second.
+- `var(--jb-a-accent)` (light hook) is the brand blue, `#3b5bff`.
+- `rgba(245, 245, 243, 0.65)` is the old cream bracket re-based onto `--jb-a-invert-ink`'s RGB at the identical alpha — same visual weight, neutral instead of warm.
+- `--jb-a-invert-ink` / `--jb-a-ink` replace the hardcoded cream/near-black wordmark.
+- `--jb-a-*` are defined on bare `:root` (`tokens.css:14`), so they resolve on marketing and app surfaces alike.
+
+- [ ] **Step 2: Verify**
+
+```bash
+cd frontend && pnpm build          # exit 0
+grep -nE "8fd6a3|1f7a4d|f2ecdb|242, 236, 219" src/components/brand/Logo.jsx   # expect empty
+```
+
+- [ ] **Step 3: Visual check on BOTH variants**
+
+Per Task 9 Step 0, prove your target first. Then confirm the mark is legible in both contexts, since the two variants use different blues:
+- dark: the app sidebar rail (`/app/dashboard`) and the marketing nav
+- light: `/app/onboarding` and `/app/signup`
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add frontend/src/components/brand/Logo.jsx
+git commit -m "feat(brand): recolor Logo hook and wordmark onto the blue token system"
+```
+
+---
+
+### Task 11: Recolor the candidate `AppSidebar` accents
+
+**Added mid-execution, human-approved.** This plan's Global Constraints wrongly excluded `AppSidebar.jsx` as "an intentional, documented constant." The documented decision (see `tokens.css`'s APP STAGE comment) is that the rail stays **dark** while the stage flips — it says nothing about its ACCENT staying green. Counter-evidence: `EmployerSidebar`, `AgentSidebar`, and `AdminSidebar` each contain **0** green references. The candidate rail is the only one that didn't get updated, and it renders on every `/app/*` page, so all five screens Tasks 1-5 migrated still carry a green-accented rail.
+
+**Files:**
+- Modify: `frontend/src/components/app/AppSidebar.jsx` (accent colors only)
+
+**Constraints:**
+- The rail STAYS DARK (`bg-jb-deep`). Do not lighten it, do not migrate it to `--jb-a-stage`. Only its green accents change.
+- Do NOT touch `EmployerSidebar` / `AgentSidebar` / `AdminSidebar` — already correct.
+- Structure, layout, and behavior unchanged. Colors only.
+
+**The accent value:** `#8DA2F5` — the lighter periwinkle already used on dark rails by `EmployerSidebar.jsx:373,379` and (as of Task 10) `Logo.jsx`'s dark variant. Human-selected over the brand `#3b5bff`, which is too dark to read prominently against a near-black rail. Using it keeps ONE "accent on dark rail" value across the product rather than introducing a second.
+
+- [ ] **Step 1: Enumerate before editing**
+
+```bash
+grep -nE "jb-green" frontend/src/components/app/AppSidebar.jsx
+```
+
+Expect 13 matches. Work through every one; the list below is derived from that grep and should match it, but the grep is the authority — if you find a match not listed here, fix it too and say so in your report.
+
+- [ ] **Step 2: Replace each green accent**
+
+Apply these substitutions. `bg-jb-green` / `text-jb-green-on-dark` / `text-jb-green-ink` are Tailwind classes from the legacy `--color-jb-*` theme; replace them with inline `style` using the literal `#8DA2F5` (this file is not on the `--jb-a-*` system and this task does not migrate it — it only removes green):
+
+- **line ~206**, active-nav indicator bar: `${on ? 'bg-jb-green' : 'bg-transparent'}` → drop the class, use `style={{ background: on ? '#8DA2F5' : 'transparent' }}`
+- **line ~207**, active nav icon: `${on ? 'text-jb-green-on-dark' : 'text-[#7A7367]'}` → `style={{ color: on ? '#8DA2F5' : '#7A7367' }}`
+- **line ~210**, nav badge pill: `text-jb-green-ink bg-jb-green` → `style={{ color: '#0a0a0a', background: '#8DA2F5' }}` (dark ink on the light periwinkle fill, matching how the old pairing put dark ink on light green)
+- **line ~212**, collapsed-rail badge dot: `bg-jb-green` → `style={{ background: '#8DA2F5' }}`
+- **line ~395**, notification dot: `bg-jb-green` → `style={{ background: '#8DA2F5' }}`
+- **line ~437**, "Auto-apply" eyebrow: `text-jb-green-on-dark` → `style={{ color: '#8DA2F5' }}`
+- **line ~447**, "Set it up →" CTA: `text-jb-green-on-dark` → `style={{ color: '#8DA2F5' }}`
+- **line ~457**, credits progress fill: `bg-jb-green` → `style={{ background: '#8DA2F5', width: ... }}` (merge with the existing inline `width` style rather than adding a second `style` prop)
+- **lines ~467-468**, settings active indicator + icon: same treatment as 206/207
+- **lines ~475, ~487**, user avatar: `bg-jb-green text-jb-green-ink` → `style={{ background: '#8DA2F5', color: '#0a0a0a' }}`
+
+- [ ] **Step 3: Verify**
+
+```bash
+cd frontend && pnpm build                                   # exit 0
+grep -cE "jb-green" src/components/app/AppSidebar.jsx        # MUST be 0
+```
+
+- [ ] **Step 4: Visual check**
+
+Per Task 9 Step 0, prove your target first (`:3001`, assert `grep -c 3b5bff` non-zero). Then confirm on any `/app/*` page that the active-nav indicator, badges, and avatar read clearly against the dark rail and no green remains. If you cannot obtain a candidate session, say so plainly rather than claiming a check you did not perform.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add frontend/src/components/app/AppSidebar.jsx
+git commit -m "feat(app-sidebar): recolor rail accents from green to the dark-surface blue"
+```
+
+---
+
+### Task 12: Recolor `signup.jsx` and `settings.jsx`
+
+**Added mid-execution, human-approved.** A controller sweep of the whole frontend found 22 `/app/*` pages still on the old green — 64 references never covered by this plan. These two hold 36 of them (56%). `signup.jsx` is the priority: `login.jsx` (migrated in Task 5) links directly to it, so users currently jump from a blue page to a green one.
+
+**Files:**
+- Modify: `frontend/src/pages/app/signup.jsx` (17 green refs)
+- Modify: `frontend/src/pages/app/settings.jsx` (19 green refs)
+
+**Approach — follow the precedent, do not invent:**
+`login.jsx` is the reference implementation for `signup.jsx`; they are sibling pre-auth pages that shared a palette before this plan split them. Read `login.jsx` first (commit d2b3e9a) and mirror its conventions exactly: inline `style` with `--jb-a-*` tokens, `Button` primitive for the primary action, `--jb-a-invert*` family for the dark brand panel, `var(--jb-a-accent)` for links, third-party OAuth brand marks left as literal hex.
+
+For `settings.jsx`, use the same token vocabulary Tasks 1-5 established across the app screens.
+
+- [ ] **Step 1: Enumerate**
+
+```bash
+grep -nE "jb-green|1fa463|157a49|8fd6a3|12724d|5bd08c" frontend/src/pages/app/signup.jsx
+grep -nE "jb-green|1fa463|157a49|8fd6a3|12724d|5bd08c" frontend/src/pages/app/settings.jsx
+```
+
+Expect 17 and 19. The grep is the authority — if you find more, fix them and say so.
+
+- [ ] **Step 2: Convert, mapping by role**
+
+| Legacy | Replace with |
+|---|---|
+| `bg-jb-green` (primary fill) | `var(--jb-a-accent)` — or the `Button` primitive where it's an actual button |
+| `text-jb-green-ink` (ink on green fill) | `var(--jb-a-accent-ink)` |
+| `text-jb-green-text`, `text-jb-green` (links/small text) | `var(--jb-a-accent)` |
+| `bg-jb-green-tint`, `border-jb-green-line` | `var(--jb-a-tint)` / `var(--jb-a-tint-line)` |
+| `text-jb-green-on-dark` (on a dark panel) | `var(--jb-a-accent-2)` |
+
+Success/"done" semantics stay green via `--jb-a-accent-2`; brand/CTA usage becomes blue via `--jb-a-accent`. If a given usage is genuinely ambiguous, prefer `--jb-a-accent` for anything the user clicks and `--jb-a-accent-2` for anything reporting success, and note the call in your report.
+
+- [ ] **Step 3: Verify**
+
+```bash
+cd frontend && pnpm build                                                    # exit 0
+grep -cE "jb-green|1fa463|157a49|8fd6a3|12724d|5bd08c" src/pages/app/signup.jsx    # 0
+grep -cE "jb-green|1fa463|157a49|8fd6a3|12724d|5bd08c" src/pages/app/settings.jsx  # 0
+```
+
+Third-party OAuth brand hex in `signup.jsx` (Google/LinkedIn marks) is expected to remain — it is not matched by the greps above, and must not be changed.
+
+- [ ] **Step 4: Visual check**
+
+Per Task 9 Step 0, prove your target on `:3001` first. `/app/signup` is reachable signed-out. `/app/settings` needs auth — load `e2e/.auth/candidate.json` as Playwright `storageState` (localStorage-bound to `:3001`, `ROLE_CANDIDATE`). Confirm login→signup no longer jumps blue→green.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add frontend/src/pages/app/signup.jsx frontend/src/pages/app/settings.jsx
+git commit -m "feat(app): recolor signup and settings onto the blue token system"
+```
+
+---
+
+### Task 13: Batch-recolor the remaining 20 `/app/*` pages
+
+**Added mid-execution, human-approved.** The tail of the same sweep: 20 files holding ~28 green references, nearly all 1-2 per file and drawn from a small repeating set (`jb-green`, `jb-green-ink`, `jb-green-text`, `jb-green-tint`, `jb-green-on-dark`). This is deliberately ONE batched task, not 20 dispatches — the changes are near-identical and share a single review surface.
+
+**Files** (all under `frontend/src/pages/app/`): `application.jsx` (2), `billing.jsx` (2), `cancel.jsx` (1), `company.jsx` (1), `concierge.jsx` (1), `cover-letter.jsx` (1), `help.jsx` (2), `interview.jsx` (2), `notifications.jsx` (1), `payment-methods.jsx` (1), `preferences.jsx` (1), `reset-password.jsx` (1), `resume-generate.jsx` (1), `resume-library.jsx` (1), `resume.jsx` (5), `saved.jsx` (1), `security.jsx` (1), `support.jsx` (1), `upgrade.jsx` (1), `verify-email.jsx` (1)
+
+- [ ] **Step 1: Enumerate every match up front**
+
+```bash
+grep -nE "jb-green|1fa463|157a49|8fd6a3|12724d|5bd08c" frontend/src/pages/app/{application,billing,cancel,company,concierge,cover-letter,help,interview,notifications,payment-methods,preferences,reset-password,resume-generate,resume-library,resume,saved,security,support,upgrade,verify-email}.jsx
+```
+
+Work the list top to bottom. The grep is the authority — counts above are a guide, not a limit.
+
+- [ ] **Step 2: Apply the same mapping as Task 12 Step 2**
+
+Identical table, identical rule: clickable/brand → `var(--jb-a-accent)`; success/"done" → `var(--jb-a-accent-2)`. These files are mostly a single link or badge color each, so most edits are one line. Do NOT restructure, re-layout, or "improve" these pages — color only. If a file needs more than a color change to look right, STOP and report it rather than expanding scope.
+
+- [ ] **Step 3: Verify**
+
+```bash
+cd frontend && pnpm build   # exit 0
+grep -rcE "jb-green|1fa463|157a49|8fd6a3|12724d|5bd08c" frontend/src/pages/app/ | grep -v ":0$"
+```
+Second command should print nothing (every app page at zero).
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add frontend/src/pages/app/
+git commit -m "feat(app): recolor remaining app pages onto the blue token system"
+```
+
+---
+
+### Task 14: Tokenize hardcoded colors, and clean up greens the earlier bars missed
+
+**Added mid-execution, after a human correction: "we need to follow new token scheme not the old style."** That correction is right and it lands on the controller. This plan's own Global Constraints say *"zero literal hex/rgb in any file this plan modifies"* — yet Tasks 10, 11, and the first draft of this task all explicitly instructed implementers to write literal hex, on the reasoning that `AppSidebar.jsx` "isn't on the token system." That reasoning was wrong: it entrenched the exact anti-pattern this whole effort exists to remove. `#8DA2F5` is now hardcoded 20+ times across three components with no token behind it, so changing that color later means a find-and-replace across files instead of one edit.
+
+This task makes the token system authoritative, then finishes the green cleanup.
+
+---
+
+#### Part A — Add the two missing tokens
+
+**File: `frontend/src/styles/tokens.css`**
+
+The `--jb-a-*` block has no entry for "accent on a dark surface." That gap is why literals spread. The file already established a naming convention for exactly this at lines ~274-289 (`--jb-accent-on-dark`, `--jb-green-on-dark`, `--jb-employer-on-dark`), so follow it.
+
+Add to the `--jb-a-*` block, immediately after `--jb-a-accent-2-ink`:
+
+```css
+  /* Accent for DARK surfaces — the app rail, the pre-auth brand panels, the
+     logo mark on dark. --jb-a-accent (#3b5bff) is too dark to read confidently
+     against a near-black ground, so these surfaces get a lifted blue. Naming
+     follows this file's existing --jb-*-on-dark convention. */
+  --jb-a-accent-on-dark: #8DA2F5;
+  --jb-a-accent-on-dark-bg: #1E2436; /* blue-tinted dark tile behind it */
+```
+
+**Do not invent further tokens.** Everything else this task needs already exists: `--jb-a-accent` (#3b5bff), `--jb-a-avatar-blue-bg` (#dde8ff), `--jb-a-glow-accent` (rgba(59,91,255,0.1)), `--jb-a-invert-panel` (#1a1a1a).
+
+#### Part B — Replace every hardcoded blue with its token
+
+| Literal | Replace with | Where |
+|---|---|---|
+| `#8DA2F5` | `var(--jb-a-accent-on-dark)` | `AppSidebar.jsx` (13×), `Logo.jsx` (1×), `EmployerSidebar.jsx` (5×) |
+| `#3b5bff` | `var(--jb-a-accent)` | `Logo.jsx:27` |
+| `#1E2436` | `var(--jb-a-accent-on-dark-bg)` | `signup.jsx:122` |
+| `#DDE8FF` | `var(--jb-a-avatar-blue-bg)` | wherever introduced |
+
+`EmployerSidebar.jsx`'s five instances pre-date this plan, but they are the same literal for the same purpose — leaving them would defeat the point of adding the token. Include them.
+
+**Tailwind arbitrary values:** where the literal sits inside a class like `bg-[rgba(31,164,99,0.13)]`, convert to `bg-[var(--jb-a-glow-accent)]` (Tailwind v4 supports `var()` inside arbitrary values) or move it to an inline `style`, matching whichever the surrounding code already uses.
+
+#### Part C — Fix the greens the earlier verification bars missed
+
+Found by a corrected hue sweep covering hex AND rgb/rgba decimal, after Task 12's implementer showed the hex-only sweep was blind to `rgba()` notation.
+
+- **`AppSidebar.jsx` lines ~132-147, the `NAV_ITEMS` array** — several entries carry green `tint`/`ink` pairs. Non-green entries (`tint: '#24221B', ink: '#B8B1A4'`, and the live/red pair) stay untouched.
+  - `tint: '#EAF6EE', ink: '#157A49'` (dashboard, job-profiles, offers, mock) → `tint: 'var(--jb-a-avatar-blue-bg)', ink: 'var(--jb-a-accent)'`
+  - `tint: '#1E2D24', ink: '#5BD08C'` (concierge, messages) → `tint: 'var(--jb-a-accent-on-dark-bg)', ink: 'var(--jb-a-accent-on-dark)'`
+- **`AppSidebar.jsx` line ~320** — `bg-[rgba(31,164,99,0.13)]`, the **active nav item background**, visible on every `/app/*` page → `bg-[var(--jb-a-glow-accent)]`
+- **`primitives.jsx` line ~363** — `border-color: rgba(21, 122, 73, 0.28)` → `var(--jb-d-accent-tint)`. If that reads too faint for a border, use `rgba(59, 91, 255, 0.28)` and say which you chose and why.
+- **`auto-apply.jsx` (~178, ~360) and `enterprise.jsx` (~139)** — the same highlighter effect, `linear-gradient(transparent 56%, rgba(31,164,99,0.32) 56%)` → `rgba(59,91,255,0.32)`. Keep the 56% stops and the alpha; change only the color.
+
+#### Do NOT touch
+
+- `auto-apply.jsx:92,199` `#5BD08C` and its `rgba(91,208,140,…)` glow — semantic SENT status.
+- `tokens.css` `--jb-a-accent-2` family — semantic success.
+- `tokens.css` lines ~270-295, ~373 — the unsuffixed `:root` cream palette; still serves `/admin`, `/agent`, and un-migrated pages.
+- `EditorSidebar.jsx:177` `#16a34a` — a user-selectable résumé accent swatch (data, not chrome).
+- Google OAuth `#34A853` in `login.jsx` / `signup.jsx` — third-party brand mark.
+- `signup.jsx`'s `--jb-a-accent-2` kicker/perk colors — a deliberate decision logged for human review at Task 9.
+
+- [ ] **Step 1: Apply Parts A, B, and C**
+
+- [ ] **Step 2: Verify — two gates, both must pass**
+
+```bash
+cd frontend && pnpm build   # exit 0
+```
+
+Gate 1 — no hardcoded blues survive outside tokens.css:
+```bash
+cd /Users/perfectumai/products/jobocate/.worktrees/candidate-design-light-pivot
+grep -rnE "#8DA2F5|#3b5bff|#1E2436|#DDE8FF" frontend/src --include=*.jsx --include=*.js | grep -v node_modules
+```
+Expected: empty. (Any hit means a literal escaped tokenization.)
+
+Gate 2 — the corrected green sweep (hex AND rgba, hue-based):
+```bash
+python3 - <<'EOF'
+import re,subprocess
+files=subprocess.run(['git','diff','--name-only','c686b1f..HEAD'],capture_output=True,text=True).stdout.split()
+for f in [x for x in files if x.endswith(('.jsx','.js','.css'))]:
+    try: src=open(f).read()
+    except: continue
+    for i,l in enumerate(src.split('\n'),1):
+        for m in re.finditer(r'#([0-9A-Fa-f]{6})\b',l):
+            h=m.group(1); r,g,b=int(h[0:2],16),int(h[2:4],16),int(h[4:6],16)
+            if g>r+8 and g>b+8: print(f"{f}:{i}  #{h}")
+        for m in re.finditer(r'rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)',l):
+            r,g,b=int(m.group(1)),int(m.group(2)),int(m.group(3))
+            if g>r+8 and g>b+8: print(f"{f}:{i}  rgb({r},{g},{b})")
+EOF
+```
+Every surviving line must be on the do-not-touch list above.
+
+- [ ] **Step 3: Visual check**
+
+Prove your target first (`:3001`, `curl -s http://localhost:3001/ | grep -c 3b5bff` non-zero). The sidebar renders on every `/app/*` page — load `e2e/.auth/candidate.json` as Playwright `storageState` and confirm the active nav item, badges, and icon tints read correctly on the dark rail, and that the logo mark is still legible.
+
+- [ ] **Step 4: Commit immediately after verification passes**
+
+```bash
+git add frontend/src/styles/tokens.css frontend/src/components/app/AppSidebar.jsx frontend/src/components/brand/Logo.jsx frontend/src/components/employer/EmployerSidebar.jsx frontend/src/components/site/primitives.jsx frontend/src/pages/app/signup.jsx frontend/src/pages/features/auto-apply.jsx frontend/src/pages/enterprise.jsx
+git commit -m "refactor(tokens): add --jb-a-accent-on-dark, replace hardcoded blues, fix missed greens"
+```
+
+---
+
+## Tasks 15-19: the 20 remaining `/app/*` pages — CORRECTED SCOPE
+
+**These replace the abandoned Task 13.** Task 13 was scoped from a measurement with two compounding bugs: a **case-sensitive** hex regex (`1fa463`) against files that use uppercase (`#1FA463`), and `grep -c` which counts **lines rather than occurrences**. It reported 64 references, "mostly 1-2 per file, mostly one-liners." A corrected hue sweep (hex + rgba, case-insensitive) finds **380** — averaging 19 per file. These are full page migrations comparable to Tasks 1-5, not quick fixes. Task 13's agent also died mid-run having committed nothing.
+
+Split into five tasks grouped by product area so each implementer has coherent context. **Run sequentially, never in parallel** — concurrent implementers race on the git index.
+
+### Method — identical for all five tasks
+
+**The rule that matters most:** clickable/brand → `var(--jb-a-accent)`. Success / "done" / completion → `var(--jb-a-accent-2)`. Green stays correct for semantic success; do not flatten a success indicator to blue. When ambiguous: accent for anything the user clicks, accent-2 for anything reporting success. Note judgment calls in your report.
+
+**Common legacy→token mappings** (these files use hardcoded hex, not Tailwind classes):
+
+| Legacy | Role | Token |
+|---|---|---|
+| `#1FA463`, `#1fa463` | brand green fill / CTA | `var(--jb-a-accent)` |
+| `#157A49` | green text / links | `var(--jb-a-accent)` |
+| `#0C2C1C` | ink ON a green fill | `var(--jb-a-accent-ink)` |
+| `#CDE9D6`, `#E6F6EC`, `#EAF6EE` | light green tint bg / border | `var(--jb-a-tint)` / `var(--jb-a-tint-line)` |
+| `#1E2D24` | dark green-tinted tile | `var(--jb-a-accent-on-dark-bg)` |
+| `#5BD08C`, `#5bd08c` | light green on dark | `var(--jb-a-accent-on-dark)` — UNLESS it is a success/status indicator, then keep |
+| `rgba(31,164,99,…)` | green glow/wash | `var(--jb-a-glow-accent)`, or `rgba(59,91,255,<same alpha>)` if the alpha matters |
+
+**Tokens only — no new literals.** Task 14 adds `--jb-a-accent-on-dark` and `--jb-a-accent-on-dark-bg`; if Task 14 has not landed when you run, use `var(--jb-a-accent)` and report it rather than writing a hex literal. This plan's Global Constraint is zero literal hex, and it has already been violated once by writing literals "just this time."
+
+**Color only.** Do not restructure, re-layout, or improve these pages. If a file needs more than color to look right, STOP and report rather than expanding scope.
+
+**Verification (both gates):**
+```bash
+cd frontend && pnpm build   # exit 0
+```
+```bash
+python3 - <<'EOF'
+import re
+FILES=[]  # <-- your task's files, e.g. ['resume.jsx','cover-letter.jsx']
+for n in FILES:
+    f=f"frontend/src/pages/app/{n}"
+    for i,l in enumerate(open(f).read().split('\n'),1):
+        if re.search(r'jb-green',l): print(f"{f}:{i} [class]")
+        for m in re.finditer(r'#([0-9A-Fa-f]{6})\b',l):
+            h=m.group(1); r,g,b=int(h[0:2],16),int(h[2:4],16),int(h[4:6],16)
+            if g>r+8 and g>b+8: print(f"{f}:{i} #{h}")
+        for m in re.finditer(r'rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)',l):
+            r,g,b=int(m.group(1)),int(m.group(2)),int(m.group(3))
+            if g>r+8 and g>b+8: print(f"{f}:{i} rgb({r},{g},{b})")
+EOF
+```
+Run it BEFORE (to get your true work list) and AFTER. Every survivor must be a semantic success color you justify in your report.
+
+**Commit immediately after verification passes** — before writing your report, before pausing. Agents in this session have repeatedly left verified work uncommitted, and one died having committed nothing.
+
+---
+
+### Task 15: Résumé surfaces
+
+Follow the **Method** section above in full — mapping table, accent-vs-accent-2 rule, tokens-only constraint, both verification gates, commit-immediately.
+
+**Files (~91 green values total):**
+- `frontend/src/pages/app/resume-generate.jsx` — ~34 greens
+- `frontend/src/pages/app/resume.jsx` — ~26 greens
+- `frontend/src/pages/app/cover-letter.jsx` — ~16 greens
+- `frontend/src/pages/app/resume-library.jsx` — ~15 greens
+
+Your sweep's `FILES` list: `['resume-generate.jsx', 'resume.jsx', 'cover-letter.jsx', 'resume-library.jsx']`
+
+- [ ] **Step 1:** Run the sweep to get your true work list
+- [ ] **Step 2:** Convert each match per the mapping table, judging accent vs accent-2 by role
+- [ ] **Step 3:** `pnpm build` (exit 0) + re-run the sweep; every survivor justified
+- [ ] **Step 4:** Commit immediately
+
+```bash
+git add frontend/src/pages/app/resume-generate.jsx frontend/src/pages/app/resume.jsx frontend/src/pages/app/cover-letter.jsx frontend/src/pages/app/resume-library.jsx
+git commit -m "feat(app): recolor résumé surfaces onto the blue token system"
+```
+
+---
+
+### Task 16: Job-seeking surfaces
+
+Follow the **Method** section above in full — mapping table, accent-vs-accent-2 rule, tokens-only constraint, both verification gates, commit-immediately.
+
+**Files (~87 green values total):**
+- `frontend/src/pages/app/application.jsx` — ~37 greens
+- `frontend/src/pages/app/preferences.jsx` — ~32 greens
+- `frontend/src/pages/app/saved.jsx` — ~18 greens
+
+Your sweep's `FILES` list: `['application.jsx', 'preferences.jsx', 'saved.jsx']`
+
+- [ ] **Step 1:** Run the sweep to get your true work list
+- [ ] **Step 2:** Convert each match per the mapping table, judging accent vs accent-2 by role
+- [ ] **Step 3:** `pnpm build` (exit 0) + re-run the sweep; every survivor justified
+- [ ] **Step 4:** Commit immediately
+
+```bash
+git add frontend/src/pages/app/application.jsx frontend/src/pages/app/preferences.jsx frontend/src/pages/app/saved.jsx
+git commit -m "feat(app): recolor job-seeking surfaces onto the blue token system"
+```
+
+---
+
+### Task 17: Account & billing surfaces
+
+Follow the **Method** section above in full — mapping table, accent-vs-accent-2 rule, tokens-only constraint, both verification gates, commit-immediately.
+
+**Files (~81 green values total):**
+- `frontend/src/pages/app/upgrade.jsx` — ~26 greens
+- `frontend/src/pages/app/cancel.jsx` — ~20 greens
+- `frontend/src/pages/app/security.jsx` — ~14 greens
+- `frontend/src/pages/app/payment-methods.jsx` — ~13 greens
+- `frontend/src/pages/app/billing.jsx` — ~8 greens
+
+Your sweep's `FILES` list: `['upgrade.jsx', 'cancel.jsx', 'security.jsx', 'payment-methods.jsx', 'billing.jsx']`
+
+- [ ] **Step 1:** Run the sweep to get your true work list
+- [ ] **Step 2:** Convert each match per the mapping table, judging accent vs accent-2 by role
+- [ ] **Step 3:** `pnpm build` (exit 0) + re-run the sweep; every survivor justified
+- [ ] **Step 4:** Commit immediately
+
+```bash
+git add frontend/src/pages/app/upgrade.jsx frontend/src/pages/app/cancel.jsx frontend/src/pages/app/security.jsx frontend/src/pages/app/payment-methods.jsx frontend/src/pages/app/billing.jsx
+git commit -m "feat(app): recolor account & billing surfaces onto the blue token system"
+```
+
+---
+
+### Task 18: Account-lifecycle surfaces
+
+Follow the **Method** section above in full — mapping table, accent-vs-accent-2 rule, tokens-only constraint, both verification gates, commit-immediately.
+
+**Files (~62 green values total):**
+- `frontend/src/pages/app/reset-password.jsx` — ~25 greens
+- `frontend/src/pages/app/company.jsx` — ~13 greens
+- `frontend/src/pages/app/verify-email.jsx` — ~12 greens
+- `frontend/src/pages/app/notifications.jsx` — ~12 greens
+
+Your sweep's `FILES` list: `['reset-password.jsx', 'company.jsx', 'verify-email.jsx', 'notifications.jsx']`
+
+- [ ] **Step 1:** Run the sweep to get your true work list
+- [ ] **Step 2:** Convert each match per the mapping table, judging accent vs accent-2 by role
+- [ ] **Step 3:** `pnpm build` (exit 0) + re-run the sweep; every survivor justified
+- [ ] **Step 4:** Commit immediately
+
+```bash
+git add frontend/src/pages/app/reset-password.jsx frontend/src/pages/app/company.jsx frontend/src/pages/app/verify-email.jsx frontend/src/pages/app/notifications.jsx
+git commit -m "feat(app): recolor account-lifecycle surfaces onto the blue token system"
+```
+
+---
+
+### Task 19: Support & guidance surfaces
+
+Follow the **Method** section above in full — mapping table, accent-vs-accent-2 rule, tokens-only constraint, both verification gates, commit-immediately.
+
+**Files (~59 green values total):**
+- `frontend/src/pages/app/help.jsx` — ~19 greens
+- `frontend/src/pages/app/support.jsx` — ~16 greens
+- `frontend/src/pages/app/concierge.jsx` — ~14 greens
+- `frontend/src/pages/app/interview.jsx` — ~10 greens
+
+Your sweep's `FILES` list: `['help.jsx', 'support.jsx', 'concierge.jsx', 'interview.jsx']`
+
+- [ ] **Step 1:** Run the sweep to get your true work list
+- [ ] **Step 2:** Convert each match per the mapping table, judging accent vs accent-2 by role
+- [ ] **Step 3:** `pnpm build` (exit 0) + re-run the sweep; every survivor justified
+- [ ] **Step 4:** Commit immediately
+
+```bash
+git add frontend/src/pages/app/help.jsx frontend/src/pages/app/support.jsx frontend/src/pages/app/concierge.jsx frontend/src/pages/app/interview.jsx
+git commit -m "feat(app): recolor support & guidance surfaces onto the blue token system"
+```
