@@ -44354,7 +44354,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "rationale": "OAuth client ***REMOVED-GOOGLE_CLIENT_ID*** must list the preview host's /api/auth/google/callback as an authorized redirect URI and the preview origin as a JS origin. FRONTEND_URL/GOOGLE_REDIRECT_URI on the backend and REACT_APP_BACKEND_URL on the frontend must all agree, otherwise CORS or redirect_uri_mismatch results.",
+      "rationale": "OAuth client 542775705311-cc194ucgvl2v1fbjenlngmskf5vsed1i.apps.googleusercontent.com must list the preview host's /api/auth/google/callback as an authorized redirect URI and the preview origin as a JS origin. FRONTEND_URL/GOOGLE_REDIRECT_URI on the backend and REACT_APP_BACKEND_URL on the frontend must all agree, otherwise CORS or redirect_uri_mismatch results.",
       "id": "oauth_setup_instructions_google_oauth_config",
       "community": 95,
       "norm_label": "google oauth preview configuration"

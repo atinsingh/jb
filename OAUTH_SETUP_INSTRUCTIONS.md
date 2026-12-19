@@ -18,7 +18,7 @@ You MUST update your Google OAuth redirect URI to work with the preview environm
 
 2. **Navigate to Credentials**
    - Go to "APIs & Services" → "Credentials"
-   - Find your OAuth 2.0 Client ID: `***REMOVED-GOOGLE_CLIENT_ID***`
+   - Find your OAuth 2.0 Client ID: `542775705311-cc194ucgvl2v1fbjenlngmskf5vsed1i.apps.googleusercontent.com`
    - Click on it to edit
 
 3. **Update Authorized Redirect URIs**
@@ -109,7 +109,7 @@ If you want to enable LinkedIn sign-in:
 **Backend (.env):**
 ```
 FRONTEND_URL=https://843e7c48-27ec-472b-838a-c444758e23be.preview.emergentagent.com
-GOOGLE_CLIENT_ID=***REMOVED-GOOGLE_CLIENT_ID***
+GOOGLE_CLIENT_ID=542775705311-cc194ucgvl2v1fbjenlngmskf5vsed1i.apps.googleusercontent.com
 GOOGLE_REDIRECT_URI=https://843e7c48-27ec-472b-838a-c444758e23be.preview.emergentagent.com/api/auth/google/callback
 ```
 
