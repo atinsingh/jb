@@ -294,7 +294,7 @@ function withoutDuplicatedExperienceText(document) {
   };
 }
 
-function SuggestionList({ annotations }) {
+function SuggestionList({ annotations, reviewed }) {
   const priority = { red: 3, amber: 2, blue: 1 };
   const ordered = [...annotations].sort((left, right) =>
     (priority[right.color] || 0) - (priority[left.color] || 0),
@@ -334,7 +334,9 @@ function SuggestionList({ annotations }) {
           })}
         </div>
       ) : (
-        <div style={{ fontSize: 12, color: 'var(--jb-v3-fg-3)' }}>No fixes were found.</div>
+        <div style={{ fontSize: 12, color: 'var(--jb-v3-fg-3)' }}>
+          {reviewed ? 'The review found nothing to change in the existing text.' : 'No fixes were found.'}
+        </div>
       )}
     </section>
   );
@@ -449,7 +451,7 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
     if (Object.keys(result.details || {}).length) {
       setResume((current) => withoutDuplicatedExperienceText({ ...current, ...result.details }));
     }
-    setAssessment(result);
+    setAssessment({ ...result, reviewed: result.pending === false });
     if (!result.pending || !result.review?.sessionId) return;
     for (;;) {
       if (!live()) return;
@@ -475,6 +477,7 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
           return {
             ...base,
             pending: false,
+            reviewed: true,
             annotations: status.annotations || [],
             ...(status.match ? { match: status.match } : {}),
             ats: status.ats ? { ...status.ats, missingSections } : { ...base.ats, missingSections },
@@ -922,7 +925,7 @@ export default function CompareResumeWorkspace({ resumeId, onOpen, onComparisonS
             <span style={{ color: colors.amber.border }}>{summaryCounts.amber} improve</span>
             <span style={{ color: colors.blue.border }}>{summaryCounts.blue} review</span>
           </div>
-          <SuggestionList annotations={annotations} />
+          <SuggestionList annotations={annotations} reviewed={Boolean(assessment?.reviewed)} />
           </>}
           <label style={{ fontSize: 12, fontWeight: 700 }}>
             Job description

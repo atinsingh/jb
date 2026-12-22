@@ -268,7 +268,6 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
 
           const first = await this.requestReview(adapter, boot, sandboxId, this.reviewPrompt(), reviewTurns);
           session.reviewAttempts = reviewTurns.count;
-          const desired = this.desiredAnnotationCount(input.resumeText);
           const firstGrounded = this.grounded(first.review.annotations, input.resumeText);
           let detailed = first.review;
           let judged = this.judgeScores(first.review.scores, input);
@@ -277,16 +276,17 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
           let absentSections = first.review.absentSections;
           const expectsExtraction = Boolean(input.originalFile) && input.resumeText.split(/\r?\n/).filter((line) => line.trim()).length >= 3;
           let requestedExtractionRepair = false;
+          let proposedAny = first.review.annotations.length > 0;
 
           while (
             reviewTurns.count < reviewTurns.max
-            && (annotations.length < desired || (expectsExtraction && !Object.keys(extracted).length && !requestedExtractionRepair))
+            && ((detailed.annotations.length > 0 && annotations.length === 0) || (expectsExtraction && !Object.keys(extracted).length && !requestedExtractionRepair))
           ) {
-            const needsAnnotations = annotations.length < desired;
+            const needsAnnotations = detailed.annotations.length > 0 && annotations.length === 0;
             if (!needsAnnotations) requestedExtractionRepair = true;
             const repairPrompt = needsAnnotations
-              ? `REPAIR REQUIRED: only ${annotations.length} annotations had exact source quotes and factual fixes. Return the full JSON contract again with at least ${desired} distinct, character-for-character quotes from different résumé lines, plus extracted, absentSections and scores. Do not paraphrase quotes or invent metrics in fixes. Ask for missing facts without supplying fictional examples.`
-              : `REPAIR REQUIRED: extracted was missing or empty. Return the full JSON contract again with extracted populated verbatim from the original résumé (including canonical sections and customSections for any other headings), plus absentSections and scores. Keep your exact grounded annotations.`;
+              ? 'REPAIR REQUIRED: none of the returned annotations had exact character-for-character quotes from RESUME.txt with factual fixes. Return the full JSON contract again with exact quotes copied from RESUME.txt, plus extracted, absentSections and scores. Do not paraphrase quotes or invent metrics in fixes. Ask for missing facts without fictional examples.'
+              : `REPAIR REQUIRED: extracted was missing or empty. Return the full JSON contract again with extracted populated verbatim from the original résumé (including canonical sections and customSections for any other headings), plus absentSections and scores. Keep your grounded annotations unchanged; if you returned none, return none.`;
             const repaired = await this.requestReview(
               adapter,
               boot,
@@ -302,17 +302,19 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
               absentSections = repaired.review.absentSections;
             }
             detailed = repaired.review;
+            proposedAny = proposedAny || repaired.review.annotations.length > 0;
             judged = this.judgeScores(repaired.review.scores, input, judged);
             session.reviewAttempts = reviewTurns.count;
             annotations = this.mergeGrounded(
               annotations,
               this.grounded(detailed.annotations, input.resumeText),
             );
+            if (proposedAny && annotations.length === 0 && detailed.annotations.length === 0) break;
           }
 
-          if (annotations.length < desired) {
+          if (annotations.length === 0 && proposedAny) {
             throw new ServiceUnavailableException(
-              `ATS review session produced only ${annotations.length} of ${desired} grounded comments after its ${reviewTurns.max}-turn retry limit. Retry the comparison; model usage may still have consumed credits.`,
+              `ATS review session produced no grounded comments after its ${reviewTurns.max}-turn retry limit. Retry the comparison; model usage may still have consumed credits.`,
             );
           }
 
@@ -489,7 +491,7 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
       'Do not calculate new ratios, percentages, or metrics in messages or fixes. Cite the original measurements only. JOB.txt is the authority for requirements: never describe an inferred ATS keyword as a job requirement unless JOB.txt actually states it.',
       'A closed employment date range is not current employment. Do not call a role current unless the source explicitly says Present or Current.',
       'Use sections personal, summary, experience, skills, education, projects, achievements, certifications, or languages.',
-      `Produce ${this.desiredAnnotationCount(input.resumeText)}-${Math.max(10, this.desiredAnnotationCount(input.resumeText))} useful annotations. Cover different bullets and sections; do not repeat the same issue.`,
+      'Return 0 to 10 annotations. Each must fix an ATS rubric problem, a requirement JOB.txt actually states that the résumé misses or shows weakly, or a factual gap the candidate can fill. Do not suggest rewording a line that already states its fact clearly. An empty annotations list is the correct answer when the résumé needs no changes for this job. Cover different bullets and sections; do not repeat the same issue.',
       'Keep each explanation under 80 words, each annotation message under 35 words, and each fix under 45 words. For annotations, quote only the shortest consecutive source passage that identifies the issue. Return compact JSON without a reasoning narrative. Read the required context together where practical; do not repeatedly read unchanged files.',
       WORKSPACE_VOICE_RULE,
     ].join('\n');
@@ -634,14 +636,6 @@ export class LiteLlmCandidateResumeReviewAgent extends CandidateResumeReviewAgen
       absentSections: this.strings(value.absentSections),
       scores: value.scores && typeof value.scores === 'object' && !Array.isArray(value.scores) ? value.scores : undefined,
     };
-  }
-
-  private desiredAnnotationCount(resumeText: string): number {
-    const reviewable = resumeText.split(/\r?\n/).filter((line) =>
-      !/\S+@\S+|https?:\/\/|(?:linkedin|github)\.com\//i.test(line)
-      && line.trim().split(/\s+/).length >= 3,
-    ).length;
-    return Math.max(1, Math.min(8, reviewable));
   }
 
   private grounded(items: ResumeComparisonAnnotation[], resumeText: string) {

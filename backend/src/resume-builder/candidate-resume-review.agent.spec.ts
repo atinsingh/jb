@@ -166,7 +166,7 @@ describe('LiteLlmCandidateResumeReviewAgent session runtime', () => {
           matchExplanation: 'Partial.',
           matched: ['TypeScript'],
           missing: ['AWS'],
-          annotations: [{ id: '1', section: 'experience', severity: 'warning', message: 'Vague', fix: 'Clarify', quote: 'Built payment services for clients' }],
+          annotations: [{ id: '1', section: 'experience', severity: 'warning', message: 'Vague', fix: 'Clarify', quote: 'Text not in resume' }],
           extracted: {
             fullName: 'Alex Chen',
             experience: [{ title: 'Built payment services for clients' }],
@@ -244,6 +244,26 @@ describe('LiteLlmCandidateResumeReviewAgent session runtime', () => {
     expect(sandbox.exec).toHaveBeenCalledTimes(2);
     expect(result.extracted?.summary).toBe('Built payment services for clients');
     expect(result.absentSections).toEqual(['skills']);
+  });
+
+  it('stops without an extraction turn once an annotation repair returns no grounded suggestions (JOB-177)', async () => {
+    const resumeText = ['Alex Chen', 'Engineering Description', 'Built payment services for clients'].join('\n');
+    sandbox.exec
+      .mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: JSON.stringify({
+        atsExplanation: 'Readable.', matchExplanation: 'Partial.', matched: ['TypeScript'], missing: ['AWS'],
+        annotations: [{ id: 'bad', section: 'experience', severity: 'warning', message: 'Vague', fix: 'Clarify', quote: 'Text not in resume' }],
+        extracted: {}, absentSections: [],
+      }) })
+      .mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: JSON.stringify({
+        atsExplanation: 'Readable.', matchExplanation: 'Partial.', matched: ['TypeScript'], missing: ['AWS'],
+        annotations: [], extracted: {}, absentSections: [],
+      }) });
+    await expect(agent.review({
+      userId: 'user-1', resumeId: 'resume-1', resumeText, jobDescription: 'Backend engineer',
+      originalFile: { filename: 'source.pdf', bytes: Buffer.from('%PDF-1.4') },
+    })).rejects.toThrow(/grounded comments/);
+    expect(sandbox.exec).toHaveBeenCalledTimes(2);
+    expect(quota.consumeCredit).not.toHaveBeenCalled();
   });
 
   it('places an original binary PDF in the temporary agent workspace', async () => {
@@ -521,23 +541,61 @@ describe('LiteLlmCandidateResumeReviewAgent session runtime', () => {
     expect(quota.consumeCredit).not.toHaveBeenCalled();
   });
 
-  it('counts professional passages rather than contact metadata for coverage', async () => {
+  it('completes with no suggestions in one turn when the résumé needs no changes (JOB-177)', async () => {
     const lines = ['Built payment services for clients', 'Reduced deployment time with automation', 'Documented production support workflows'];
-    sandbox.exec.mockResolvedValue({ exitCode: 0, stdout: reviewJson(lines.map((quote, i) => ({ id: String(i), section: 'experience', message: 'Clarify impact', fix: 'Describe the factual outcome', quote }))) });
-    const result = await agent.review({ userId: 'user-1', resumeId: 'resume-1', resumeText: 'jordan@example.test | Example City\n' + lines.join('\n'), jobDescription: 'Backend engineer' });
-    expect(result.annotations).toHaveLength(3);
+    sandbox.exec.mockResolvedValue({ exitCode: 0, stderr: '', stdout: reviewJson([]) });
+    const result = await agent.review({ userId: 'user-1', resumeId: 'resume-1', resumeText: lines.join('\n'), jobDescription: 'Backend engineer' });
+    expect(result.annotations).toHaveLength(0);
     expect(sandbox.exec).toHaveBeenCalledTimes(1);
+    expect(session.status).toBe('completed');
+    expect(quota.consumeCredit).not.toHaveBeenCalled();
+    expect(adapter.turnCommand.mock.calls.map((call: any[]) => call[1]).some((prompt: string) => /REPAIR REQUIRED/.test(prompt))).toBe(false);
+    const rules = adapter.bootstrap.mock.calls[0][0].contextFiles.find((file: any) => file.path === 'AGENTS.md');
+    expect(rules.contents).toMatch(/empty annotations list/i);
   });
 
-  it('uses remaining configured turns to complete grounded coverage', async () => {
+  it('does not ask for more suggestions when the review returns a few grounded ones (JOB-177)', async () => {
     const lines = ['Built payment services for clients', 'Reduced deployment time with automation', 'Documented production support workflows'];
-    const item = (quote: string, i: number) => ({ id: 'item-' + i, section: 'experience', message: 'Clarify impact', fix: 'Describe the factual outcome', quote });
-    sandbox.exec.mockResolvedValueOnce({ exitCode: 0, stdout: reviewJson([item(lines[0], 0)]) })
-      .mockResolvedValueOnce({ exitCode: 0, stdout: reviewJson([item(lines[1], 1)]) })
-      .mockResolvedValueOnce({ exitCode: 0, stdout: reviewJson([item(lines[2], 2)]) });
+    sandbox.exec.mockResolvedValueOnce({ exitCode: 0, stdout: reviewJson([{ id: 'item-0', section: 'experience', message: 'Clarify impact', fix: 'Describe the factual outcome', quote: lines[0] }]) });
     const result = await agent.review({ userId: 'user-1', resumeId: 'resume-1', resumeText: lines.join('\n'), jobDescription: 'Backend engineer' });
-    expect(result.annotations).toHaveLength(3);
+    expect(sandbox.exec).toHaveBeenCalledTimes(1);
+    expect(result.annotations).toHaveLength(1);
+  });
+
+  it('fails instead of showing no suggestions when a repair turn drops ungrounded findings to an empty list (JOB-177)', async () => {
+    const lines = ['Built payment services for clients', 'Reduced deployment time with automation', 'Documented production support workflows'];
+    sandbox.exec
+      .mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: reviewJson([{ id: 'bad', section: 'experience', message: 'Vague', fix: 'Clarify', quote: 'Text not in resume' }]) })
+      .mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: reviewJson([]) });
+    await expect(agent.review({ userId: 'user-1', resumeId: 'resume-1', resumeText: lines.join('\n'), jobDescription: 'Backend engineer' }))
+      .rejects.toThrow(/grounded comments/);
+    expect(sandbox.exec).toHaveBeenCalledTimes(2);
+    expect(adapter.turnCommand.mock.calls[1][1]).toMatch(/REPAIR REQUIRED/);
+    expect(adapter.turnCommand.mock.calls[1][1]).not.toMatch(/empty annotations list/i);
+    expect(quota.consumeCredit).not.toHaveBeenCalled();
+    expect(session.status).toBe('failed');
+  });
+
+  it('keeps grounded suggestions without a repair turn when some quotes are dropped (JOB-177)', async () => {
+    const lines = ['Built payment services for clients', 'Reduced deployment time with automation', 'Documented production support workflows'];
+    sandbox.exec.mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: reviewJson([
+      { id: 'one', section: 'experience', message: 'Clarify impact', fix: 'Describe the factual outcome', quote: lines[0] },
+      { id: 'bad', section: 'experience', message: 'Vague', fix: 'Clarify', quote: 'Text not in resume' },
+    ]) });
+    const result = await agent.review({ userId: 'user-1', resumeId: 'resume-1', resumeText: lines.join('\n'), jobDescription: 'Backend engineer' });
+    expect(sandbox.exec).toHaveBeenCalledTimes(1);
+    expect(result.annotations).toHaveLength(1);
+    expect(adapter.turnCommand.mock.calls.map((call: any[]) => call[1]).some((prompt: string) => /REPAIR REQUIRED/.test(prompt))).toBe(false);
+  });
+
+  it('fails and does not charge when every turn returns only ungrounded quotes (JOB-177)', async () => {
+    const lines = ['Built payment services for clients', 'Reduced deployment time with automation', 'Documented production support workflows'];
+    sandbox.exec.mockResolvedValue({ exitCode: 0, stderr: '', stdout: reviewJson([{ id: 'bad', section: 'experience', message: 'Vague', fix: 'Clarify', quote: 'Text not in resume' }]) });
+    await expect(agent.review({ userId: 'user-1', resumeId: 'resume-1', resumeText: lines.join('\n'), jobDescription: 'Backend engineer' }))
+      .rejects.toThrow(/grounded comments/);
     expect(sandbox.exec).toHaveBeenCalledTimes(3);
+    expect(quota.consumeCredit).not.toHaveBeenCalled();
+    expect(session.status).toBe('failed');
   });
 
   it('continues the same sandbox session when exact quote coverage needs repair', async () => {
@@ -660,7 +718,7 @@ describe('LiteLlmCandidateResumeReviewAgent session runtime', () => {
     sandbox.exec
       .mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: JSON.stringify({
         atsExplanation: 'Readable.', matchExplanation: 'Partial.', matched: [], missing: [],
-        annotations: [{ id: '1', section: 'experience', severity: 'warning', message: 'Vague', fix: 'Clarify', quote: 'Built payment services for clients' }],
+        annotations: [{ id: '1', section: 'experience', severity: 'warning', message: 'Vague', fix: 'Clarify', quote: 'Text not in resume' }],
         extracted: {}, absentSections: [],
         scores: {
           atsDeductions: [{ issue: 'Two-column layout splits experience from dates', points: 15 }],
@@ -719,7 +777,7 @@ describe('LiteLlmCandidateResumeReviewAgent session runtime', () => {
     sandbox.exec
       .mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: JSON.stringify({
         atsExplanation: 'Readable.', matchExplanation: 'Partial.', matched: [], missing: [],
-        annotations: thin, extracted: {}, absentSections: [],
+        annotations: [{ ...thin[0], quote: 'Text not in resume' }], extracted: {}, absentSections: [],
         scores: { atsDeductions: [{ issue: 'Two-column layout splits experience from dates', points: 15 }], requirements, aiContent },
       }) })
       .mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: JSON.stringify({
@@ -848,20 +906,6 @@ describe('LiteLlmCandidateResumeReviewAgent session runtime', () => {
     expect(adapter.turnCommand.mock.calls[1][1]).toContain('JSON');
     expect(result.annotations).toHaveLength(1);
     expect(quota.consumeCredit).not.toHaveBeenCalled();
-  });
-
-  it('does not present or charge a sparse review as complete', async () => {
-    sandbox.exec.mockResolvedValue({ exitCode: 0, stderr: '', stdout: reviewJson([
-      { id: 'one', section: 'experience', severity: 'warning', message: 'Thin result', fix: 'Name the outcome', quote: 'Built payment services for clients' },
-    ]) });
-    await expect(agent.review({
-      userId: 'user-1', resumeId: 'resume-1',
-      resumeText: 'Built payment services for clients\nReduced deployment time with automation\nDocumented production support workflows',
-      jobDescription: 'Backend engineer',
-    })).rejects.toThrow(/grounded comments/);
-    expect(sandbox.exec).toHaveBeenCalledTimes(3);
-    expect(quota.consumeCredit).not.toHaveBeenCalled();
-    expect(session.status).toBe('failed');
   });
 
   it('does not count a quoted annotation without an actionable fix as a completed comment', async () => {
