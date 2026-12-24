@@ -210,7 +210,7 @@ export default function JobProfilesPage() {
                 />
               </Field>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18 }}>
+              <div className="jp-pair" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18 }}>
                 <Field label="Role">
                   <input
                     style={field}
@@ -234,7 +234,7 @@ export default function JobProfilesPage() {
                 />
               </Field>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18 }}>
+              <div className="jp-pair" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18 }}>
                 <Field label="Work type">
                   <div style={{ display: 'flex', gap: 4 }}>
                     {JOB_TYPES.map((t) => (
@@ -324,6 +324,7 @@ export default function JobProfilesPage() {
             {profiles.map((p) => (
               <div
                 key={p.id}
+                className="jp-row"
                 style={{
                   borderTop: HAIR,
                   padding: '20px 4px',
@@ -370,6 +371,17 @@ export default function JobProfilesPage() {
             }
           />
         )}
+        <style jsx global>{`
+          @media (max-width: 900px) {
+            .jp-row { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px !important; }
+            .jp-row > * { min-width: 0; overflow-wrap: anywhere; }
+            .jp-row > :nth-child(-n + 3) { grid-column: 1 / -1; }
+            .jp-row > button { min-height: 44px; }
+          }
+          @media (max-width: 640px) {
+            .jp-pair { grid-template-columns: minmax(0, 1fr) !important; }
+          }
+        `}</style>
       </Screen>
     </>
   );

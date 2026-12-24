@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Fragment, cloneElement, isValidElement } from 'react';
 import AppTopNav from '@/components/app/AppTopNav';
 
 /**
@@ -33,6 +34,19 @@ export const mono = (size = 9.5, tracking = '0.16em', color = 'var(--jb-v3-fg-3)
 export function Screen({ width = 1360, pad = '34px 28px 80px', children }) {
   return (
     <div style={{ minHeight: '100vh', background: 'var(--jb-v3-bg)', color: 'var(--jb-v3-fg)' }}>
+      {/* Desktop column templates are inline styles, so the mobile overrides need !important. */}
+      <style jsx global>{`
+        @media (max-width: 640px) {
+          .v3-table-head { display: none !important; }
+          .v3-row { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; row-gap: 8px !important; }
+          .v3-row > * { min-width: 0; overflow-wrap: anywhere; }
+          .v3-row > [data-label]:not([data-label=""])::before { content: attr(data-label); display: block; flex-basis: 100%; width: 100%; margin-bottom: 4px; font-family: var(--jb-v3-font-mono); font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--jb-v3-fg-3); }
+          .v3-row > [data-label] { flex-wrap: wrap; }
+          .v3-cellgrid { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)) !important; }
+          .v3-cellgrid > * { min-width: 0; overflow-wrap: anywhere; }
+          .candidate-screen-content { padding-left: 16px !important; padding-right: 16px !important; }
+        }
+      `}</style>
       <AppTopNav />
       <div className="candidate-screen-content" style={{ width: "100%", maxWidth: width, margin: '0 auto', padding: pad }}>{children}</div>
     </div>
@@ -58,6 +72,7 @@ export function BigCount({ value, caption, size = 40 }) {
 export function CellGrid({ cols, children, style }) {
   return (
     <div
+      className="v3-cellgrid"
       style={{
         display: 'grid',
         gridTemplateColumns: `repeat(${cols}, 1fr)`,
@@ -108,6 +123,7 @@ export function Cell({ label, value, valueSize = 26, href, children }) {
 export function TableHead({ cols, labels }) {
   return (
     <div
+      className="v3-table-head"
       style={{
         display: 'grid',
         gridTemplateColumns: cols,
@@ -123,9 +139,19 @@ export function TableHead({ cols, labels }) {
   );
 }
 
-export function Row({ cols, children, style }) {
+export function Row({ cols, children, style, labels }) {
+  const list = Array.isArray(children) ? children : [children];
+  const kids = labels
+    ? list.map((child, i) => {
+        if (child == null || typeof child === 'boolean') return child;
+        if (!isValidElement(child)) return <Fragment key={i}>{child}</Fragment>;
+        if (child.type === Fragment) return cloneElement(child, { key: child.key ?? i });
+        return cloneElement(child, { key: child.key ?? i, 'data-label': labels[i] ?? '' });
+      })
+    : children;
   return (
     <div
+      className="v3-row"
       style={{
         borderTop: HAIR,
         display: 'grid',
@@ -136,7 +162,7 @@ export function Row({ cols, children, style }) {
         ...style,
       }}
     >
-      {children}
+      {kids}
     </div>
   );
 }

@@ -30,7 +30,10 @@ test('candidate v1 navigation and explicit résumé modes fit desktop and mobile
   for (const width of [1280, 768, 390]) {
     await page.setViewportSize({ width, height: 850 });
     await expectNoHorizontalOverflow(page);
+    const compact = width <= 800;
+    if (compact) await page.getByRole('button', { name: /^menu$/i }).click();
     for (const link of await nav.locator('a').all()) await expect(link).toBeVisible();
+    if (compact) await page.keyboard.press('Escape');
     if (width === 1280) await page.screenshot({ path: 'tmp/v1-generate-desktop.png', fullPage: true });
   }
 });

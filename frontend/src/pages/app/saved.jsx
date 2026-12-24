@@ -60,6 +60,8 @@ function normalizeApiJobs(payload) {
   });
 }
 
+const LABELS = ['Cov', 'Role', 'Company', 'Saved', '', ''];
+
 /* ------------------------------------------------------------- component --- */
 export default function AppSaved() {
   const [jobs, setJobs] = useState([]);
@@ -122,9 +124,9 @@ export default function AppSaved() {
 
         {!loading && !error && visible.length > 0 && (
           <>
-            <TableHead cols={COLS} labels={['Cov', 'Role', 'Company', 'Saved', '', '']} />
+            <TableHead cols={COLS} labels={LABELS} />
             {visible.map((j) => (
-              <Row key={j.id} cols={COLS}>
+              <Row key={j.id} cols={COLS} labels={LABELS}>
                 <span
                   style={{
                     fontFamily: 'var(--jb-v3-font-mono)',

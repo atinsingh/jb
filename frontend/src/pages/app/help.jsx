@@ -211,6 +211,15 @@ export default function AppHelp() {
         #jbapp .hc-no:hover {
           background: var(--jb-v3-control);
         }
+        @media (max-width: 640px) {
+          #jbapp .hc-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+          }
+          #jbapp .hc-card {
+            min-width: 0;
+            overflow-wrap: anywhere;
+          }
+        }
       `}</style>
 
       <div
@@ -345,7 +354,7 @@ export default function AppHelp() {
                 {/* CATEGORY GRID + POPULAR */}
                 {vals.isBrowse && (
                   <div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14, marginBottom: 36 }}>
+                    <div className="hc-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14, marginBottom: 36 }}>
                       {vals.categories.map((c) => (
                         <button
                           key={c.key}

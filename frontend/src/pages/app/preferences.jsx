@@ -57,6 +57,7 @@ function PrefRow({ label, value, open, onToggle, children, tone }) {
         </span>
         <MonoButton
           onClick={onToggle}
+          className="pref-tap"
           style={{
             justifySelf: 'end',
             border: 0,
@@ -152,7 +153,8 @@ export default function JobPreferences() {
       </Head>
       {/* Plain <style>, not styled-jsx: that package is not installed in this
           app and every `<style jsx>` page already builds with a warning. */}
-      <style>{`.pref-in:focus{outline:none;border-color:var(--jb-v3-accent)}`}</style>
+      <style>{`.pref-in:focus{outline:none;border-color:var(--jb-v3-accent)}
+@media (max-width: 800px){.pref-tap{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;padding-left:8px !important;padding-right:8px !important}}`}</style>
 
       <Screen width={860} pad="40px 28px 80px">
         {loading ? (
@@ -211,7 +213,7 @@ export default function JobPreferences() {
             {/* Live pool counts. Four figures on hairlines — no tiles. */}
             <Label
               action={
-                <MonoButton onClick={fetchPreview} style={{ border: 0, padding: 0 }}>
+                <MonoButton onClick={fetchPreview} className="pref-tap" style={{ border: 0, padding: 0 }}>
                   Recalculate
                 </MonoButton>
               }
