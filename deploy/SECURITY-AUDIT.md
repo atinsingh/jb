@@ -102,3 +102,14 @@ Follow-up on 2026-12-16:
 Still open:
 - The rotation steps above are still owed.
 - `SMTP_FROM` is unset, so mail is sent from the Brevo relay login (`…@smtp-brevo.com`). Brevo normally rejects that as a sender. Set `SMTP_FROM` to a sender verified in Brevo, then redeploy.
+
+## Deployment record — 2026-12-24
+
+Deployed from `36787f8`: JOB-177 (Compare Resume may return no suggestions) and `402b14e` (internal accounts keep Pro without a Stripe subscription). Backend and frontend only; the AI services and LiveKit were not changed.
+
+Verified live after the deploy:
+- site 200, `/health` 200, production smoke checks passed (the authenticated model-routing and credit checks were skipped because `JOBOCATE_SMOKE_ACCESS_TOKEN` is unset)
+- the new backend and frontend pods are running, with no errors in the backend log
+- the running backend contains the new review prompt
+
+Rollback state: `.deploy-state/rollback-20261224-111550.json`. The "Still open" items above are unchanged.
