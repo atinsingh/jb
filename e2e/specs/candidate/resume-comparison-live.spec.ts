@@ -1,9 +1,12 @@
 import { test, expect } from '../../fixtures/test';
 import { readFileSync, mkdirSync, writeFileSync } from 'fs';
 import { resolve } from 'path';
+import { createUser } from '../../support/api';
 
-test('uploaded resume scores stay stable and its PDF fits the comparison panel', async ({ page, candidateUser, browser }, testInfo) => {
-  test.setTimeout(480_000);
+test('uploaded resume scores stay stable and its PDF fits the comparison panel', async ({ page, browser }, testInfo) => {
+  test.setTimeout(900_000);
+  // Own account so its long agent review does not hold the shared candidate's one-operation lock.
+  const candidateUser = await createUser('ROLE_CANDIDATE', 'compare-live');
   await page.goto('/app/login', { waitUntil: 'networkidle' });
   await page.fill('input[name="email"]', candidateUser.email);
   await page.fill('input[name="password"]', candidateUser.password);
@@ -70,12 +73,22 @@ test('uploaded resume scores stay stable and its PDF fits the comparison panel',
     await demo.getByLabel('Job description', { exact: true }).fill('Full Stack Software Engineer. Build and maintain TypeScript and React applications, APIs with Python, and PostgreSQL databases. Deploy services on Kubernetes and AWS. Experience with Terraform is required.');
     await beat('Compare the original document with the role.');
     const response = demo.waitForResponse(r => /\/resume-builder\/[^/]+\/compare$/.test(r.url()) && r.request().method() === 'POST', { timeout: 180_000 });
+    const reviewResponse = demo.waitForResponse(async (r) => {
+      if (!r.url().includes('/compare/review/') || r.request().method() !== 'GET' || !r.ok()) return false;
+      const { status } = await r.json().catch(() => ({}));
+      return status === 'completed' || status === 'failed';
+    }, { timeout: 420_000 });
     await demo.getByRole('button', { name: 'Import and compare', exact: true }).click();
     const initial = await (await response).json();
     expect(initial.review).toMatchObject({ source: 'agent-session', sessionId: expect.any(String) });
-    expect(initial.annotations.filter((item: any) => item.quote && item.id.startsWith('agent-')).length).toBeGreaterThan(0);
+    const settled = await reviewResponse;
+    expect(settled.url()).toContain(`/compare/review/${initial.review.sessionId}`);
+    const review = await settled.json();
+    expect(review.status, 'the agent review did not complete').toBe('completed');
+    expect(review.annotations.filter((item: any) => item.quote && item.id.startsWith('agent-')).length).toBeGreaterThan(0);
     await expect(demo.getByTestId('ai-budget')).toContainText('remaining');
-    await expect(demo.getByTestId('compare-ats-score')).toHaveText(`${initial.ats.score}%`);
+    const finalAts = review.ats?.score ?? initial.ats.score;
+    await expect(demo.getByTestId('compare-ats-score')).toHaveText(`${finalAts}%`);
     const canvas = demo.getByTestId('compare-document-preview').locator('canvas').first();
     await expect(canvas).toBeVisible();
     await expect.poll(() => canvas.evaluate(element => !!element.closest('.compare-document-scroll') && element.isConnected && element.getBoundingClientRect().width <= element.closest('.compare-document-scroll')!.clientWidth - 24 + 1)).toBe(true);
@@ -98,7 +111,7 @@ test('uploaded resume scores stay stable and its PDF fits the comparison panel',
     const refreshedResponse = demo.waitForResponse(r => /\/resume-builder\/[^/]+\/compare$/.test(r.url()) && r.request().method() === 'POST', { timeout: 180_000 });
     await demo.getByRole('button', { name: 'Refresh comparison', exact: true }).click();
     const refreshed = await (await refreshedResponse).json();
-    expect([refreshed.ats.score, refreshed.match.coverage, refreshed.aiContent.composite]).toEqual([initial.ats.score, initial.match.coverage, initial.aiContent.composite]);
+    expect([refreshed.ats.score, refreshed.match.coverage, refreshed.aiContent.composite]).toEqual([review.ats?.score ?? initial.ats.score, review.match?.coverage ?? initial.match.coverage, review.aiContent?.composite ?? initial.aiContent.composite]);
     await expect(canvas).toBeVisible();
     await beat('Same document, same role, consistent scores.');
     await demo.getByText('Edit resume details', { exact: true }).click();
@@ -115,7 +128,7 @@ test('uploaded resume scores stay stable and its PDF fits the comparison panel',
     expect(saved.ok()).toBe(true);
     const tracked = (await saved.json()).find((resume: any) => String(resume.id) === String(initial.resumeId));
     expect(tracked.comparisonHistory).toEqual(expect.arrayContaining([expect.objectContaining({
-      atsScore: initial.ats.score, jobMatchScore: initial.match.coverage, contentScore: initial.aiContent.composite,
+      atsScore: review.ats?.score ?? initial.ats.score, jobMatchScore: review.match?.coverage ?? initial.match.coverage, contentScore: review.aiContent?.composite ?? initial.aiContent.composite,
     })]));
     expect(tracked.comparisonHistory.length).toBeGreaterThanOrEqual(2);
     const logins = await demo.request.get(`${apiRoot}auth/login-history`, { headers });

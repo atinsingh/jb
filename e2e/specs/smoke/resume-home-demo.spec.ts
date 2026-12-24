@@ -2,6 +2,10 @@ import { test, expect } from '../../fixtures/test';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
+test.beforeEach(({}, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Desktop-first spec: it asserts the desktop nav and side-by-side pricing, then sets its own 390px viewport for the phone checks.');
+});
+
 test('the homepage comparison demo plays and resume actions work on mobile', async ({ page }, testInfo) => {
   await page.route('**/api/billing/plans', (route) => route.fulfill({ json: { plans: [
     { _id: 'free-id', type: 'FREE', name: 'Free', priceMonthly: 0, priceYearly: 0, currency: 'usd', features: [] },

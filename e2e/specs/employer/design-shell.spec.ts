@@ -11,12 +11,12 @@ test.describe('Employer v3 workspace shell', () => {
       await page.goto(route, { waitUntil: 'domcontentloaded' });
       await expect(page.getByRole('navigation', { name: 'Employer primary' }).getByRole('link'))
         .toHaveText(['Dashboard', 'Jobs', 'Candidates', 'Bookings', 'Messages', 'Settings']);
-      await expect(page.locator('#emapp')).toHaveCSS('background-color', 'rgb(11, 11, 12)');
-      await expect(page.locator('#emapp')).toHaveCSS('color', 'rgb(245, 245, 244)');
+      await expect(page.locator('#emapp')).toHaveCSS('background-color', 'rgb(17, 18, 20)');
+      await expect(page.locator('#emapp')).toHaveCSS('color', 'rgb(245, 245, 247)');
       await expectNoHorizontalOverflow(page, route);
     }
     await page.getByRole('button', { name: 'Toggle theme' }).click();
-    await expect(page.locator('#emapp')).not.toHaveCSS('background-color', 'rgb(11, 11, 12)');
+    await expect(page.locator('#emapp')).not.toHaveCSS('background-color', 'rgb(17, 18, 20)');
     await page.goto('/employer/settings');
     await expect(page.getByRole('button', { name: 'Toggle theme' })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });

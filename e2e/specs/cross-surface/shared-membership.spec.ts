@@ -16,11 +16,8 @@ test('employer settings shows the subscription even when pricing is unavailable'
   });
   await page.goto('/employer/settings');
   const plan = page.getByRole('region', { name: 'Plan' });
-  await expect(plan).toContainText('Current plan: Paid');
-  await expect(plan).toContainText('Status: Active');
-  await expect(plan).toContainText('Billing cycle: Annual');
-  await expect(plan).toContainText('Paid access ends');
-  await expect(plan).toContainText('Nov 1, 2026');
+  await expect(plan).toContainText('Current plan: Pro · active · Annual');
+  await expect(plan).toContainText('Pro access ends Nov 1, 2026');
   await expect(plan).toContainText('Pricing temporarily unavailable');
   await plan.getByRole('button', { name: 'Manage subscription', exact: true }).click();
   await expect(page).toHaveURL(new URL('/employer/settings?portal=opened', page.url()).href);
@@ -32,12 +29,12 @@ test('both billing views explain shared Paid access and offer management', async
   await page.route('**/api/employer/billing/plans', route => route.fulfill({ json: {
     currentPlan: 'paid', billingCycle: 'monthly', plans: [
       { key: 'free', name: 'Free', current: false, priceMonthly: 0, priceYearly: 0, currency: 'usd', levers: [] },
-      { key: 'paid', name: 'Paid', current: true, priceMonthly: 10, priceYearly: 100, currency: 'usd', levers: [] },
+      { key: 'paid', name: 'Pro', current: true, priceMonthly: 10, priceYearly: 100, currency: 'usd', levers: [] },
     ],
   } }));
   await page.goto('/employer/settings');
-  await expect(page.getByRole('region', { name: 'Plan' })).toContainText('Current plan: Paid');
-  await expect(page.getByText('One Paid membership covers candidate and employer workspaces.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Plan' })).toContainText('Current plan: Pro');
+  await expect(page.getByText('One Pro membership covers candidate and employer workspaces.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Manage subscription', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Upgrade to/ })).toHaveCount(0);
   await page.route('**/api/employer/applicants/resume-assessment/budget', route => route.fulfill({ json: { status: 'READY', limitCredits: 400, spentCredits: 5, remainingCredits: 395, resetAt: '2026-11-01T00:00:00.000Z' } }));
@@ -57,15 +54,15 @@ test('both billing views explain shared Paid access and offer management', async
     await candidate.route('**/api/billing/subscription', route => route.fulfill({ json: { subscription: membership, currentPlan: 'PRO' } }));
     await candidate.route('**/api/billing/plans', route => route.fulfill({ json: { plans: [
       { _id: 'free', type: 'FREE', name: 'Free', priceMonthly: 0, priceYearly: 0, currency: 'usd' },
-      { _id: 'paid', type: 'PRO', name: 'Paid', priceMonthly: 10, priceYearly: 100, currency: 'usd' },
+      { _id: 'paid', type: 'PRO', name: 'Pro', priceMonthly: 10, priceYearly: 100, currency: 'usd' },
     ] } }));
     await candidate.route('**/api/resume-harness/budget', route => route.fulfill({ json: { status: 'healthy', limit: 400, spent: 7, remaining: 393 } }));
     await candidate.goto(new URL('/app/billing', page.url()).href);
-    await expect(candidate.getByTestId('candidate-current-plan')).toContainText('Current plan: Paid');
+    await expect(candidate.getByTestId('candidate-current-plan')).toContainText('Current plan: Pro');
     await expect(candidate.getByTestId('billing-budget')).toContainText('393 of 400 remaining');
-    await expect(candidate.getByText('One Paid membership covers candidate and employer workspaces.', { exact: true })).toBeVisible();
+    await expect(candidate.getByText('One Pro membership covers candidate and employer workspaces.', { exact: true })).toBeVisible();
     await expect(candidate.getByRole('button', { name: 'Manage subscription', exact: true }).first()).toBeVisible();
-    await expect(candidate.getByRole('button', { name: 'Choose Paid', exact: true })).toHaveCount(0);
+    await expect(candidate.getByRole('button', { name: 'Choose Pro', exact: true })).toHaveCount(0);
     await candidate.route('**/api/billing/portal', async route => {
       expect(route.request().postDataJSON().returnUrl).toBe(new URL('/app/billing', candidate.url()).href);
       await route.fulfill({ json: { url: new URL('/app/billing?portal=opened', candidate.url()).href } });

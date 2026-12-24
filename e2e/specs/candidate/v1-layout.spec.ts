@@ -24,8 +24,10 @@ test('candidate v1 navigation and explicit résumé modes fit desktop and mobile
   await page.getByRole('button', { name: /Compare Resume/ }).click();
   await expect(page.locator('input[type=file]')).toHaveCount(1);
   await page.getByRole('button', { name: /Jobocate Generate Resume/ }).click();
+  await page.getByText('Generation settings', { exact: true }).click();
   await expect(page.getByTestId('model-select')).toBeVisible();
   await page.reload();
+  await page.getByText('Generation settings', { exact: true }).click();
   await expect(page.getByTestId('model-select')).toBeVisible();
   for (const width of [1280, 768, 390]) {
     await page.setViewportSize({ width, height: 850 });

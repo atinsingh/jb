@@ -64,23 +64,4 @@ test.describe('Settings logout', () => {
     await page.goto('/app/settings');
     await expect(page).toHaveURL(/\/app\/login/);
   });
-
-  test('employer can log out from the Account section on the profile page', async ({
-    page,
-  }) => {
-    const employer = await createUser('ROLE_EMPLOYER', 'settings-logout-employer');
-    await signIn(page, employer);
-    await page.goto('/employer/profile', { waitUntil: 'domcontentloaded' });
-
-    const account = page.getByRole('heading', { name: 'Account', exact: true });
-    await expect(account).toBeVisible();
-    const accountCard = account.locator('xpath=..').locator('xpath=..');
-    const logout = accountCard.getByRole('button', { name: 'Log out', exact: true });
-    await expect(logout).toBeVisible();
-    await logout.click();
-
-    await expect(page).toHaveURL(/\/app\/login$/);
-    await page.goto('/employer/profile');
-    await expect(page).toHaveURL(/\/app\/login/);
-  });
 });

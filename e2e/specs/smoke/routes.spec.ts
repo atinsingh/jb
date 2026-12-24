@@ -29,6 +29,7 @@ function smokeTest(route: RouteSpec) {
 
   test(title, async ({ page, guards }, testInfo) => {
     if (route.skip) test.skip(true, route.skip);
+    if (route.mobileSkip) test.skip(testInfo.project.name === 'mobile', route.mobileSkip);
     if (route.allowFailures?.length) {
       guards.allowFailures(...route.allowFailures);
       // A failed fetch is reported on two independent channels — the network

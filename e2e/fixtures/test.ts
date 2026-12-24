@@ -32,6 +32,12 @@ const IGNORED_CONSOLE = [
   /_next\/static\/development/i,
 ];
 
+/** Third-party resources whose load failures are not product defects. */
+const IGNORED_CONSOLE_SOURCES = [
+  // Company logos on /jobs come from unavatar, which 404s for plenty of scraped companies.
+  /^https:\/\/unavatar\.io\//,
+];
+
 /** Endpoints whose failure is expected in some tests (opt-in per spec). */
 export interface FailureRecord {
   url: string;
@@ -98,6 +104,7 @@ export const test = base.extend<Fixtures>({
         if (msg.type() !== 'error') return;
         const text = msg.text();
         if (IGNORED_CONSOLE.some((re) => re.test(text))) return;
+        if (IGNORED_CONSOLE_SOURCES.some((re) => re.test(msg.location().url))) return;
         consoleErrors.push(text);
         consoleSources.push(msg.location()?.url || '');
       });
@@ -214,9 +221,14 @@ export async function expectNoHorizontalOverflow(page: Page, label: string) {
  */
 export async function expectPageRendered(page: Page, label: string) {
   const nextError = page.locator('#__next-build-watcher, nextjs-portal');
-  const bodyText = (await page.locator('body').innerText().catch(() => '')) || '';
-
-  expect(bodyText.trim().length, `${label} rendered an empty body`).toBeGreaterThan(0);
+  // Client-rendered pages can be blank for a moment while they hydrate or remount,
+  // so a single read races the render. Poll instead: a page that stays blank still fails.
+  await expect
+    .poll(
+      async () => ((await page.locator('body').innerText().catch(() => '')) || '').trim().length,
+      { message: `${label} rendered an empty body`, timeout: 10_000 },
+    )
+    .toBeGreaterThan(0);
 
   // The dev overlay's text is the most direct evidence of a compile/runtime error.
   const overlay = await page
